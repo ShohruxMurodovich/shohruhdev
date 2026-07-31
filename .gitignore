@@ -1,0 +1,39 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# next
+.next/
+out/
+next-env.d.ts
+
+# go
+apps/api/bin/
+*.test
+coverage.out
+
+# env — .env.example is committed, real env files never are
+.env
+.env.*
+!.env.example
+
+# build artifacts
+dist/
+build/
+
+# test output
+playwright-report/
+test-results/
+blob-report/
+.playwright/
+
+# local data volumes
+deploy/compose/.data/
+
+# editor / os
+.DS_Store
+.idea/
+*.swp
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json

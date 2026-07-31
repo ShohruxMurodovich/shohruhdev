@@ -1,0 +1,29 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      timeInterval: 15s
+
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    jsonData:
+      # Turns a trace_id in a log line into a clickable link.
+      #
+      # This is the whole payoff of injecting trace_id into slog: without a derived
+      # field you have two disconnected haystacks, and correlating a slow request
+      # with its log lines means copy-pasting IDs by hand.
+      #
+      # The datasourceUid is filled in once a trace backend (Tempo) is provisioned
+      # in Phase 7; until then the field still surfaces the ID for manual search.
+      derivedFields:
+        - name: TraceID
+          matcherType: label
+          matcherRegex: trace_id
+          url: "$${__value.raw}"

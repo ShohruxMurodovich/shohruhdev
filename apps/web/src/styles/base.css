@@ -1,0 +1,231 @@
+/* ==========================================================================
+   Base layer — element defaults
+   ========================================================================== */
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    border-color: var(--border);
+  }
+
+  html {
+    /* Anchor targets land below the sticky header instead of underneath it.
+       Without this, every blog TOC link scrolls the heading out of sight. */
+    scroll-padding-top: calc(var(--header-height) + 1.5rem);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  /* Smooth scrolling for in-page anchors only.
+   *
+   * Next 16 no longer overrides scroll-behavior during route transitions (it did
+   * in 15 and earlier). So a bare `scroll-behavior: smooth` here would make every
+   * route change slow-scroll to the top instead of jumping — which reads as lag,
+   * not polish. The data-scroll-behavior="smooth" attribute on <html> in
+   * layout.tsx restores the override, giving glide on TOC anchors and an instant
+   * jump on navigation. Both halves are required. */
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--leading-normal);
+
+    /* Antialiasing only. `-webkit-font-smoothing: antialiased` thins strokes,
+       which helps light-on-dark text but hurts dark-on-light — so it is applied
+       per theme below rather than globally. */
+    text-rendering: optimizeLegibility;
+
+    /* Inter's contextual alternates and kerning. `ss01` gives the single-storey
+       'a' Inter is known for in UI contexts. */
+    font-feature-settings:
+      "cv11" 1,
+      "ss01" 1;
+    font-variant-ligatures: contextual;
+
+    /* A scrollbar appearing on navigation shifts the whole layout. Reserving the
+       gutter costs 15px of width and removes a whole class of CLS. */
+    scrollbar-gutter: stable;
+  }
+
+  /* Stroke thinning helps only on dark backgrounds. */
+  :root body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  .light body {
+    -webkit-font-smoothing: auto;
+    -moz-osx-font-smoothing: auto;
+  }
+
+  /* --------------------------------------------------------------- headings */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-weight: 600;
+    letter-spacing: var(--tracking-tight);
+    line-height: var(--leading-tight);
+    text-wrap: balance; /* stops a lone orphan word on the last line */
+  }
+
+  h1 {
+    font-size: var(--text-4xl);
+    letter-spacing: var(--tracking-tighter);
+  }
+  h2 {
+    font-size: var(--text-3xl);
+  }
+  h3 {
+    font-size: var(--text-2xl);
+  }
+  h4 {
+    font-size: var(--text-xl);
+  }
+
+  p {
+    text-wrap: pretty; /* balances ragging without the h1 cost */
+  }
+
+  /* ------------------------------------------------------------------- focus
+     A single global focus-visible ring, using the token verified at 4.90:1.
+     :focus-visible rather than :focus so a mouse click does not draw a ring,
+     while keyboard and programmatic focus always do — removing the ring
+     entirely is the most common accessibility failure on "polished" sites. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: var(--radius-xs);
+  }
+
+  /* Never remove the outline without replacing it. */
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  /* -------------------------------------------------------------- selection */
+  ::selection {
+    background-color: var(--selection-bg);
+    color: var(--selection-fg);
+  }
+
+  /* -------------------------------------------------------------- scrollbar */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--border-strong);
+    border-radius: 9999px;
+    /* Inset via a transparent border so the thumb does not touch the edges. */
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--border-control);
+    background-clip: content-box;
+  }
+
+  /* ------------------------------------------------------------------ forms
+     Controls use --border-control (3.30:1), never --border (1.33:1). The latter
+     is legal for a decorative divider and illegal for a control boundary under
+     WCAG 1.4.11 — see the note in theme.css. */
+  input,
+  textarea,
+  select {
+    border-color: var(--border-control);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    /* 5.03:1 — placeholders are real text and are held to AA. */
+    color: var(--subtle-foreground);
+    opacity: 1; /* Firefox applies its own opacity, which drops it below AA */
+  }
+
+  /* Chrome's autofill styling ignores background-color, so the fill is faked
+     with an enormous inset shadow — the only reliable technique. */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--foreground);
+    -webkit-box-shadow: 0 0 0 1000px var(--inset) inset;
+    transition: background-color 9999s ease-out;
+  }
+
+  /* ------------------------------------------------------------------- code */
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+    font-feature-settings: "calt" 0; /* no ligatures in code — => must stay => */
+  }
+
+  /* --------------------------------------------------------------- numerals
+     Tabular figures wherever numbers change in place. Proportional digits make
+     a counter animating 0→2,847 visibly jitter as glyph widths shift. */
+  .tabular,
+  [data-tabular],
+  time,
+  th,
+  td {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------------------------------------------------------------- a11y */
+  [hidden] {
+    display: none !important;
+  }
+
+  /* Give images a sane default so a missing width/height cannot overflow. */
+  img,
+  svg,
+  video,
+  canvas {
+    max-width: 100%;
+    height: auto;
+  }
+
+  /* Reduced motion.
+   *
+   * Not `animation: none` — that can leave an element stuck mid-transition in a
+   * broken state. Collapsing durations to ~0 lets every animation still run and
+   * reach its end state, just instantly. One deliberate exception: anything
+   * marked data-motion-safe keeps its animation, for cases where motion carries
+   * meaning (a loading spinner conveying "still working"). */
+  @media (prefers-reduced-motion: reduce) {
+    *:not([data-motion-safe]),
+    *:not([data-motion-safe])::before,
+    *:not([data-motion-safe])::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  /* Forced-colors (Windows high contrast) replaces the palette wholesale.
+     Restoring the focus ring from the system palette keeps it visible. */
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline: 2px solid CanvasText;
+    }
+  }
+}

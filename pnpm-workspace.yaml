@@ -1,0 +1,11 @@
+packages:
+  - "apps/web"
+  - "packages/*"
+
+# pnpm 10+ requires explicit opt-in for postinstall scripts. These three legitimately
+# need them: they download platform binaries at install time rather than shipping
+# every architecture in the tarball.
+onlyBuiltDependencies:
+  - "@tailwindcss/oxide"
+  - esbuild
+  - sharp
