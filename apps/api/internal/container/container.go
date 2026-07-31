@@ -35,6 +35,10 @@ type Container struct {
 	SQL   *sql.DB
 	Cache *cache.Cache
 
+	Adapters *Adapters
+	Repos    *Repos
+	Services *Services
+
 	// Tracer shutdown, registered when OTel is enabled.
 	shutdownTracer func(context.Context) error
 
@@ -82,6 +86,13 @@ func New(ctx context.Context, cfg *config.Config) (c *Container, err error) {
 	if err = c.initCache(ctx); err != nil {
 		return nil, err
 	}
+
+	// Infrastructure is up; everything below is pure construction and cannot fail.
+	// Ordered so each layer only sees what already exists: adapters, then
+	// repositories, then the use cases that compose both.
+	c.initAdapters()
+	c.initRepos()
+	c.initServices()
 
 	logger.Info("container ready",
 		slog.String("env", string(cfg.App.Env)),

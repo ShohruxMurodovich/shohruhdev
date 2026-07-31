@@ -350,6 +350,12 @@ type Cache interface {
 	Set(ctx context.Context, key string, val any, ttl time.Duration) error
 	Delete(ctx context.Context, keys ...string) error
 
+	// Key builds an epoch-namespaced key for a resource family. Part of the port
+	// rather than the implementation because callers must not hand-assemble keys:
+	// a key built without the current epoch would survive an invalidation and
+	// serve stale content forever.
+	Key(ctx context.Context, resource, suffix string) (string, error)
+
 	// Epoch returns the current epoch for a resource family.
 	Epoch(ctx context.Context, resource string) (int64, error)
 	// BumpEpoch invalidates every key in the family.

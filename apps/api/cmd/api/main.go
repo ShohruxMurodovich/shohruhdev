@@ -74,11 +74,21 @@ func run() error {
 
 	health := handler.NewHealth(c.SQL, c.Cache, c.Clock, cfg.App.Version, string(cfg.App.Env))
 
+	// The media origin is the browser-facing MinIO URL, not the internal endpoint.
+	// Object URLs are rendered into HTML, so they have to be reachable from the
+	// visitor's browser — `minio:9000` resolves only inside the compose network.
+	mediaBaseURL := cfg.Storage.PublicURL
+
 	srv := transporthttp.NewServer(transporthttp.Deps{
 		Config:  cfg,
 		Logger:  log,
 		Metrics: c.Metrics,
+		Cache:   c.Cache,
 		Health:  health,
+		Project: handler.NewProject(c.Services.Projects, mediaBaseURL),
+		Profile: handler.NewProfile(c.Services.Profile, c.Clock, mediaBaseURL),
+		Contact: handler.NewContact(c.Services.Contact, log),
+		GitHub:  handler.NewGitHub(c.Services.GitHub),
 	})
 
 	// Sample pool stats on a ticker.
