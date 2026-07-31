@@ -1,0 +1,148 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - depguard        # enforces the Clean Architecture boundary — see below
+    - bodyclose
+    - contextcheck
+    - errorlint
+    - copyloopvar
+    - gocritic
+    - goconst
+    - misspell
+    - nilerr
+    - noctx
+    - predeclared
+    - revive
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - wastedassign
+    - whitespace
+
+  settings:
+    depguard:
+      # This is the mechanism that makes the architecture real rather than
+      # aspirational. Every boundary below was stated in a comment somewhere;
+      # comments do not fail a build, and the one import that breaks the rule
+      # always arrives eventually.
+      rules:
+        # ---- domain: the purity boundary ----
+        #
+        # domain declares WHAT the service needs. Any infrastructure import here
+        # inverts the dependency rule: the innermost layer would depend on a
+        # detail, and swapping Postgres for anything else would mean editing
+        # business entities.
+        domain:
+          files:
+            - "**/internal/domain/**"
+          allow:
+            - $gostd
+            - github.com/google/uuid
+          deny:
+            - pkg: gorm.io
+              desc: "domain must not know about GORM — persistence tags belong in adapter/repo/postgres/model"
+            - pkg: github.com/gofiber
+              desc: "domain must not know about HTTP — that is transport's concern"
+            - pkg: github.com/redis
+              desc: "domain declares the Cache port; the Redis implementation lives in platform/cache"
+            - pkg: github.com/minio
+              desc: "domain declares the Storage port; MinIO lives in adapter/storage"
+            - pkg: github.com/prometheus
+              desc: "domain must not emit metrics — instrument at the adapter and transport edges"
+            - pkg: go.opentelemetry.io
+              desc: "domain must not know about tracing"
+            - pkg: github.com/golang-jwt
+              desc: "domain models sessions; JWT encoding is an adapter detail"
+
+        # ---- usecase: orchestration only ----
+        usecase:
+          files:
+            - "**/internal/usecase/**"
+          allow:
+            - $gostd
+            - github.com/google/uuid
+            - github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/domain
+            - github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/platform/obs
+          deny:
+            - pkg: gorm.io
+              desc: "use cases depend on repository PORTS, not GORM — inject domain.UnitOfWork for transactions"
+            - pkg: github.com/gofiber
+              desc: "a use case that touches fiber.Ctx cannot be tested or reused off HTTP"
+            - pkg: github.com/redis
+              desc: "use the domain.Cache port"
+            - pkg: github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/adapter
+              desc: "use cases must not import concrete adapters — that is what the ports are for"
+            - pkg: github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/transport
+              desc: "dependencies point inward; usecase must never reach out to transport"
+
+        # ---- transport: no persistence ----
+        transport:
+          files:
+            - "**/internal/transport/**"
+          deny:
+            - pkg: gorm.io
+              desc: "handlers must never see a GORM model — map DTOs to and from domain types"
+            - pkg: github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/adapter/repo
+              desc: "handlers call use cases, not repositories directly"
+
+        # ---- GORM stays in one directory ----
+        #
+        # Confining GORM to the model package is what keeps the two-struct-set
+        # discipline honest. Without this, a "quick" GORM import in a service
+        # gradually turns the boundary into decoration.
+        gorm-containment:
+          files:
+            - "!**/internal/adapter/repo/postgres/**"
+            - "!**/internal/platform/db/**"
+            - "!**/internal/container/**"
+            - "!**/_test.go"
+          deny:
+            - pkg: gorm.io
+              desc: "GORM belongs in adapter/repo/postgres, platform/db, or container wiring — nowhere else"
+
+    revive:
+      rules:
+        - name: exported
+          disabled: true   # doc comments are enforced by review, not by a linter tantrum
+
+    goconst:
+      min-len: 4
+      min-occurrences: 4
+      # SQL column names and Prometheus label names are not magic strings — they
+      # are the schema and the metric contract, written literally on purpose.
+      # In a sort-column allowlist like `{"created_at": "created_at"}`, replacing
+      # both sides with a constant adds indirection and makes the mapping harder
+      # to check against the actual table.
+      ignore-string-values: '^(created_at|updated_at|published_at|title|name|views|operation|outcome|postgres|redis)$'
+
+    gocritic:
+      disabled-checks:
+        - ifElseChain      # a readable if/else chain beats a contrived switch
+
+  exclusions:
+    rules:
+      # Tests legitimately reach across boundaries to build fixtures, and long
+      # table-driven test functions are the idiom, not a smell.
+      - path: _test\.go
+        linters:
+          - depguard
+          - goconst
+          - contextcheck
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/ShohruxMurodovich/shohruhdev/apps/api
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

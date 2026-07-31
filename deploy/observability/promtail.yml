@@ -1,0 +1,60 @@
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: docker
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 10s
+
+    relabel_configs:
+      # Container names arrive as "/shohruhdev-api-1"; strip the leading slash so
+      # the label is usable in a query without escaping.
+      - source_labels: [__meta_docker_container_name]
+        regex: "/(.*)"
+        target_label: container
+
+      - source_labels: [__meta_docker_container_log_stream]
+        target_label: stream
+
+      # Only this project's containers, so unrelated local containers don't end up
+      # in the index.
+      - source_labels: [__meta_docker_container_label_com_docker_compose_project]
+        regex: shohruhdev
+        action: keep
+
+      - source_labels: [__meta_docker_container_label_com_docker_compose_service]
+        target_label: service
+
+    pipeline_stages:
+      # Docker wraps every line in its own JSON envelope; unwrap that first or the
+      # application's JSON never gets parsed.
+      - docker: {}
+
+      # The API logs slog JSON.
+      - json:
+          expressions:
+            level: level
+            msg: msg
+            trace_id: trace_id
+            request_id: request_id
+
+      # Only `level` becomes a label — it has a handful of values.
+      - labels:
+          level:
+
+      # trace_id and request_id are unbounded and must NOT be labels: every label
+      # combination is a separate stream in Loki's index, so promoting a unique-per
+      # -request value explodes it exactly the way a slug label explodes Prometheus.
+      # Structured metadata keeps them queryable and links them to traces without
+      # entering the index.
+      - structured_metadata:
+          trace_id:
+          request_id:

@@ -1,0 +1,18 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@import "../styles/theme.css";
+@import "../styles/base.css";
+@import "../styles/utilities.css";
+
+/* Tailwind v4 resolves `dark:` against prefers-color-scheme by default.
+ *
+ * This project drives the theme from a class on <html> (next-themes), so without
+ * this line every `dark:` utility would follow the OS setting and silently ignore
+ * the toggle — the switch would appear to work (tokens flip) while every dark:
+ * variant stayed wrong. Declaring the variant is what makes the class strategy real.
+ *
+ * The palette itself does not depend on `dark:`: theme.css puts dark on :root and
+ * light under .light, so tokens flip on their own. `dark:` stays available for
+ * one-off cases the tokens don't cover. */
+@custom-variant dark (&:is(.dark *));

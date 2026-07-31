@@ -1,0 +1,399 @@
+/* ==========================================================================
+   Design tokens — shohruhdev.uz
+   ==========================================================================
+
+   THE CENTRAL PROBLEM, AND WHY THIS FILE LOOKS THE WAY IT DOES
+
+   The brand colour is #006295 = oklch(0.475 0.112 241.67). Measured with culori:
+   the maximum in-gamut chroma at that lightness and hue is 0.112 — the brand sits
+   at 100.0% of the saturation sRGB can physically represent there. It cannot be
+   made more vivid on a dark background. Only lighter, which changes the colour.
+
+   Measured contrast against the real tokens (--background #030609, --card #0f1318):
+
+     #006295 as text on bg .......... 3.00:1   ✗ fails 4.5:1 for text
+     #006295 on card ................ 2.80:1   ✗ fails even the 3:1 non-text floor
+     white on #006295 fill .......... 6.60:1   ✓ AA
+
+   3.00:1 scrapes the non-text floor and is nowhere near legible as text. So the
+   accent is split into THREE ROLES, each with a job:
+
+     --brand      fill only, white ink on top      → 6.60:1
+     --brand-fg   accent text, icons, links        → 7.45:1 bg / 6.84:1 card
+     --ring       focus rings, active borders      → 4.90:1  (needs 3.0)
+
+   The brand hex is preserved exactly, as a fill — which is how Vercel and Linear
+   actually use brand colour on dark. What was never going to work is #006295 as
+   foreground ink.
+
+   Every ratio in the comments below was computed, not estimated, and is asserted
+   by tests/contrast.test.ts. Changing a value that breaks a threshold fails CI.
+
+   THREE TAILWIND v4 TRAPS THIS FILE AVOIDS
+
+   1. The semantic bridge at the bottom is `@theme inline`, not `@theme`. Plain
+      @theme snapshots var() values at build time, which silently breaks every
+      dark-mode override — the utilities keep the light value forever.
+   2. `dark:` defaults to prefers-color-scheme in v4. globals.css declares
+      `@custom-variant dark (&:is(.dark *))` so the class strategy works.
+   3. shadcn's --accent is a HOVER SURFACE, not a brand colour. It stays neutral
+      here. Reassigning it to the brand turns every shadcn component blue.
+   ========================================================================== */
+
+@theme {
+  /* ---------------------------------------------------------------- brand
+     Hue locked to 241.67 across the ramp. Chroma peaks mid-ramp because very
+     light and very dark blues cannot hold high chroma in sRGB — forcing it
+     produces a clipped, muddy colour. 800/900/950 are chroma-clamped to the
+     gamut boundary. */
+  --color-brand-50: oklch(0.972 0.014 241.67); /* #eef7ff */
+  --color-brand-100: oklch(0.936 0.032 241.67); /* #d8edfe */
+  --color-brand-200: oklch(0.878 0.058 241.67); /* #b6dcfa */
+  --color-brand-300: oklch(0.806 0.086 241.67); /* #8dc7f3 */
+  --color-brand-400: oklch(0.735 0.106 241.67); /* #69b1e6 — 8.52:1 on bg */
+  --color-brand-500: oklch(
+    0.69 0.118 241.67
+  ); /* #50a4de — 7.45:1 on bg (AAA), 6.84:1 on card */
+  --color-brand-600: oklch(0.59 0.125 241.67); /* #2585c0 — 4.90:1 on bg */
+  --color-brand-700: oklch(0.475 0.112 241.67); /* #006295 — THE BRAND. white-on 6.60:1 */
+  --color-brand-800: oklch(0.396 0.094 241.67); /* #004b74 */
+  --color-brand-900: oklch(0.321 0.077 241.67); /* #003657 */
+  --color-brand-950: oklch(0.236 0.057 241.67); /* #002037 */
+
+  /* -------------------------------------------------------------- neutral
+     Hue 248 with a trace of chroma, so greys sit with the brand instead of
+     reading as a separate, colder palette. 50–300 use almost no chroma to stay
+     genuinely neutral where text lives. */
+  --color-neutral-50: oklch(0.985 0.004 248); /* #f8fafd */
+  --color-neutral-100: oklch(0.965 0.004 248); /* #f1f4f6 */
+  --color-neutral-200: oklch(0.925 0.004 248); /* #e4e6e9 */
+  --color-neutral-300: oklch(0.87 0.004 248); /* #d2d4d7 */
+  --color-neutral-400: oklch(0.72 0.012 248); /* #9fa5ac — 7.97:1 on bg */
+  --color-neutral-500: oklch(0.6 0.012 248); /* #7b8187 — 5.03:1 on bg */
+  --color-neutral-600: oklch(0.5 0.012 248); /* #5e646a — 3.31:1, control borders */
+  --color-neutral-700: oklch(0.38 0.012 248); /* #3d4349 */
+  --color-neutral-800: oklch(0.275 0.012 248); /* #23282d — 1.33:1, decorative only */
+  --color-neutral-900: oklch(0.185 0.012 248); /* #0f1318 */
+  --color-neutral-925: oklch(0.15 0.012 248); /* #070c10 */
+  --color-neutral-950: oklch(0.118 0.012 248); /* #030609 */
+
+  /* --------------------------------------------------------------- status
+     Each has a TEXT variant (legible on dark) and a FILL variant (white ink on
+     top passes AA). These are genuinely different colours, and conflating them
+     is the most common status-colour bug: #ea6a64 is a fine danger *text*
+     colour at 6.36:1, but white on it is only 3.41:1 — so a solid destructive
+     button must use the darker fill. */
+  --color-success-text: oklch(0.74 0.16 152); /* #4ac777 — 9.17:1 on bg */
+  --color-success-fill: oklch(0.52 0.17 152); /* #008231 — white-on 4.96:1 */
+  --color-warning-text: oklch(0.8 0.16 78); /* #f5af20 — 10.41:1 on bg */
+  --color-warning-fill: oklch(0.56 0.17 78); /* #a96200 — white-on 4.74:1 */
+  --color-danger-text: oklch(0.68 0.16 25); /* #ea6a64 — 6.36:1 on bg */
+  --color-danger-fill: oklch(0.505 0.17 25); /* #b12c2e — white-on 6.42:1 */
+  --color-info-text: oklch(0.72 0.16 236); /* #00b2fa — 8.25:1 on bg */
+  --color-info-fill: oklch(0.53 0.17 236); /* #0075bf — white-on 4.89:1 */
+
+  /* ----------------------------------------------------------- typography
+     Inter for UI, JetBrains Mono for the terminal and code. next/font injects
+     the --font-* variables in layout.tsx; the fallback stacks matter because
+     they render during the swap. */
+  --font-sans:
+    var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono:
+    var(--font-jetbrains-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* A fluid type scale. clamp() rather than breakpoint jumps so headings scale
+     smoothly instead of snapping at 768px. */
+  --text-2xs: 0.6875rem; /* 11px — badges, table meta */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: clamp(1.5rem, 1.35rem + 0.75vw, 1.875rem);
+  --text-3xl: clamp(1.875rem, 1.6rem + 1.375vw, 2.5rem);
+  --text-4xl: clamp(2.25rem, 1.8rem + 2.25vw, 3.25rem);
+  --text-5xl: clamp(2.75rem, 2rem + 3.75vw, 4.5rem);
+  --text-6xl: clamp(3.25rem, 2.1rem + 5.75vw, 6rem);
+
+  --leading-tight: 1.15;
+  --leading-snug: 1.3;
+  --leading-normal: 1.55;
+  --leading-relaxed: 1.7;
+
+  /* Negative tracking on large text only. Display type set at default tracking
+     looks loose; body text set tight looks cramped. */
+  --tracking-tighter: -0.03em;
+  --tracking-tight: -0.015em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.02em;
+  --tracking-widest: 0.08em;
+
+  /* ---------------------------------------------------------------- radius */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.75rem;
+
+  /* ---------------------------------------------------------------- shadow
+     Layered rather than single-blur, and tinted with the neutral hue instead of
+     pure black. Pure-black shadows on a dark background read as grey smudges;
+     a hue-matched shadow reads as depth. */
+  --shadow-xs: 0 1px 2px 0 oklch(0 0 0 / 0.28);
+  --shadow-sm: 0 1px 3px 0 oklch(0 0 0 / 0.3), 0 1px 2px -1px oklch(0 0 0 / 0.26);
+  --shadow-md: 0 4px 8px -2px oklch(0 0 0 / 0.32), 0 2px 4px -2px oklch(0 0 0 / 0.24);
+  --shadow-lg: 0 12px 20px -6px oklch(0 0 0 / 0.36), 0 4px 8px -4px oklch(0 0 0 / 0.26);
+  --shadow-xl: 0 24px 40px -12px oklch(0 0 0 / 0.44), 0 8px 16px -8px oklch(0 0 0 / 0.3);
+  /* Brand glow for the primary CTA. Subtle — a strong glow reads as a 2010s
+     button, not a 2026 one. */
+  --shadow-brand: 0 8px 28px -8px oklch(0.475 0.112 241.67 / 0.5);
+
+  /* ------------------------------------------------------------- animation
+     Tailwind v4 has no --duration-* or --ease-* theme namespace, so these are
+     plain custom properties consumed by the utilities in utilities.css and
+     mirrored in lib/motion/tokens.ts. Keeping both in sync matters: a CSS
+     transition and a Motion animation on the same element must agree, or the
+     handoff visibly stutters. */
+  --dur-instant: 80ms;
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 340ms;
+  --dur-slower: 520ms;
+
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out-quart: cubic-bezier(0.76, 0, 0.24, 1);
+  /* A restrained overshoot for entrances. Anything bouncier looks toy-like. */
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* ----------------------------------------------------------------- layout */
+  --container-content: 44rem; /* prose measure — ~72ch, the readable maximum */
+  --container-page: 80rem;
+  --container-wide: 90rem;
+
+  --header-height: 3.75rem;
+}
+
+/* ==========================================================================
+   Semantic tokens — DARK IS THE DEFAULT
+   ==========================================================================
+   Declared on :root rather than under .dark, so the dark palette applies before
+   any JavaScript runs. next-themes adds the class on hydration; if the default
+   lived under .dark there would be a white flash on every cold load.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* surfaces, ascending in elevation */
+  --background: oklch(0.118 0.012 248); /* #030609 — page */
+  --surface: oklch(0.15 0.012 248); /* #070c10 — sections */
+  --card: oklch(0.185 0.012 248); /* #0f1318 — cards */
+  --card-hover: oklch(0.215 0.012 248);
+  --popover: oklch(0.2 0.012 248);
+  --inset: oklch(0.1 0.012 248); /* wells, code blocks */
+
+  /* text */
+  --foreground: oklch(0.965 0.004 248); /* #f1f4f6 — 17.9:1 */
+  --muted-foreground: oklch(0.72 0.012 248); /* #9fa5ac — 7.97:1 */
+  /* Subtle text still clears 4.5:1. Most dark systems put "subtle" at ~3.5:1
+     and quietly fail AA on every caption and timestamp on the page. */
+  --subtle-foreground: oklch(0.6 0.012 248); /* #7b8187 — 5.03:1 */
+
+  /* borders — TWO tokens, and the distinction is a WCAG requirement.
+     1.4.11 exempts purely decorative separators but NOT the boundary of a
+     control. --border at 1.33:1 is legal for a divider and illegal for an
+     input outline. Conflating them is the single most common dark-mode
+     accessibility failure. */
+  --border: oklch(0.275 0.012 248); /* #23282d — 1.33:1, decorative ONLY */
+  --border-strong: oklch(0.34 0.012 248);
+  --border-control: oklch(0.5 0.012 248); /* #5e646a — 3.30:1, inputs & controls */
+
+  /* brand roles — the three-way split */
+  --brand: var(--color-brand-700); /* #006295, FILL only */
+  --brand-hover: oklch(0.52 0.118 241.67);
+  --brand-active: oklch(0.43 0.104 241.67);
+  --brand-foreground: oklch(0.99 0.002 248); /* ink on brand fill — 6.60:1 */
+  /* AAA (7.45:1) on the page background; comfortable AA on elevated surfaces
+     (6.84:1 card, 6.62:1 popover). AAA everywhere is not reachable at this hue
+     without lightening past the point where it stops reading as the brand. */
+  --brand-fg: var(--color-brand-500); /* #50a4de, accent TEXT */
+  --brand-subtle: oklch(0.475 0.112 241.67 / 0.16); /* tinted badge surface */
+  --brand-border: oklch(0.475 0.112 241.67 / 0.4);
+
+  --ring: var(--color-brand-600); /* #2585c0 — 4.90:1, focus rings */
+
+  /* shadcn compatibility.
+     --accent stays NEUTRAL. shadcn treats it as a hover surface, so pointing it
+     at the brand makes every ghost button, dropdown item and command-palette row
+     turn blue. */
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --secondary: oklch(0.24 0.012 248);
+  --secondary-foreground: var(--foreground);
+  --accent: oklch(0.24 0.012 248);
+  --accent-foreground: var(--foreground);
+  --muted: oklch(0.215 0.012 248);
+  --input: var(--border-control);
+  --destructive: var(--color-danger-fill);
+  --destructive-foreground: oklch(0.99 0.002 248);
+
+  /* status */
+  --success: var(--color-success-text);
+  --success-fill: var(--color-success-fill);
+  --warning: var(--color-warning-text);
+  --warning-fill: var(--color-warning-fill);
+  --danger: var(--color-danger-text);
+  --danger-fill: var(--color-danger-fill);
+  --info: var(--color-info-text);
+  --info-fill: var(--color-info-fill);
+
+  /* glass. 72% card over bg keeps --foreground at 17.4:1 and --brand-fg at
+     6.92:1, so the header stays fully legible over any scrolled content. */
+  --glass-bg: oklch(0.185 0.012 248 / 0.72);
+  --glass-border: oklch(0.9 0.004 248 / 0.08);
+  --glass-blur: 12px;
+
+  /* chart series, chosen to stay distinguishable under deuteranopia and
+     protanopia — a five-series palette of blues and greens is useless to ~8% of
+     men. Hue spacing does the work, not just lightness. */
+  --chart-1: var(--color-brand-500);
+  --chart-2: oklch(0.74 0.16 152);
+  --chart-3: oklch(0.8 0.16 78);
+  --chart-4: oklch(0.7 0.17 320);
+  --chart-5: oklch(0.68 0.16 25);
+
+  --selection-bg: oklch(0.475 0.112 241.67 / 0.4);
+  --selection-fg: var(--foreground);
+}
+
+/* ==========================================================================
+   Light mode
+   ==========================================================================
+   Here #006295 becomes the TEXT colour — 6.60:1 on white, comfortably AA — as
+   well as the fill. The problem this file exists to solve is specific to dark
+   backgrounds; on white the brand works as ink without modification.
+   ========================================================================== */
+
+.light {
+  color-scheme: light;
+
+  --background: oklch(1 0 0);
+  --surface: oklch(0.985 0.004 248);
+  --card: oklch(1 0 0);
+  --card-hover: oklch(0.985 0.004 248);
+  --popover: oklch(1 0 0);
+  --inset: oklch(0.965 0.004 248);
+
+  --foreground: oklch(0.185 0.012 248); /* 16.4:1 on white */
+  --muted-foreground: oklch(0.38 0.012 248); /* #3d4349 — 10.01:1 */
+  --subtle-foreground: oklch(0.5 0.012 248); /* 6.4:1 */
+
+  --border: oklch(0.9 0.004 248);
+  --border-strong: oklch(0.84 0.004 248);
+  /* Computed, not guessed: the binding constraint is --surface (#f8fafd), not
+     pure white — a grey has LESS contrast against a near-white than against
+     white, so checking only against #fff passes a border that fails in situ. */
+  --border-control: oklch(0.64 0.01 248); /* #888d92 — 3.35:1 white, 3.20:1 surface */
+
+  --brand: var(--color-brand-700);
+  --brand-hover: oklch(0.42 0.106 241.67);
+  --brand-active: oklch(0.37 0.096 241.67);
+  --brand-foreground: oklch(1 0 0);
+  --brand-fg: var(--color-brand-700); /* #006295 as text — 6.60:1 on white */
+  --brand-subtle: oklch(0.475 0.112 241.67 / 0.09);
+  --brand-border: oklch(0.475 0.112 241.67 / 0.28);
+
+  --ring: var(--color-brand-700);
+
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --secondary: oklch(0.955 0.004 248);
+  --secondary-foreground: var(--foreground);
+  --accent: oklch(0.955 0.004 248);
+  --accent-foreground: var(--foreground);
+  --muted: oklch(0.965 0.004 248);
+  --input: var(--border-control);
+
+  /* Status text darkens in light mode: #4ac777 is 9.17:1 on black and only
+     1.9:1 on white. Status colours are not reusable across modes. */
+  --success: oklch(0.46 0.15 152);
+  --warning: oklch(0.5 0.14 78);
+  --danger: oklch(0.5 0.17 25);
+  --info: oklch(0.5 0.16 236);
+
+  --glass-bg: oklch(1 0 0 / 0.78);
+  --glass-border: oklch(0.2 0.012 248 / 0.08);
+
+  --shadow-brand: 0 8px 28px -10px oklch(0.475 0.112 241.67 / 0.32);
+
+  --selection-bg: oklch(0.475 0.112 241.67 / 0.2);
+  /* Declared explicitly rather than inherited. var(--foreground) from :root
+     would resolve correctly through the cascade, but stating it here makes the
+     light-mode pairing checkable in isolation. 13.68:1 composited. */
+  --selection-fg: oklch(0.185 0.012 248);
+}
+
+/* ==========================================================================
+   Semantic bridge — MUST be `@theme inline`
+   ==========================================================================
+   `inline` makes Tailwind emit `var(--background)` into the generated utility
+   rather than resolving it at build time. With plain `@theme`, `bg-background`
+   would bake in whatever :root said during the build and the .light overrides
+   above would do nothing at all — utilities keep working, they just stop
+   responding to the theme. It fails silently, which is what makes it a trap.
+   ========================================================================== */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-card: var(--card);
+  --color-card-hover: var(--card-hover);
+  --color-popover: var(--popover);
+  --color-inset: var(--inset);
+
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-border-control: var(--border-control);
+
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-active: var(--brand-active);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-subtle: var(--brand-subtle);
+  --color-brand-border: var(--brand-border);
+  --color-ring: var(--ring);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-muted: var(--muted);
+  --color-input: var(--input);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  --color-success: var(--success);
+  --color-success-fill: var(--success-fill);
+  --color-warning: var(--warning);
+  --color-warning-fill: var(--warning-fill);
+  --color-danger: var(--danger);
+  --color-danger-fill: var(--danger-fill);
+  --color-info: var(--info);
+  --color-info-fill: var(--info-fill);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+}

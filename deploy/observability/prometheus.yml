@@ -1,0 +1,20 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: shohruhdev
+    env: development
+
+scrape_configs:
+  # The API exposes /metrics on the compose network only — nginx explicitly
+  # refuses to proxy it, so this is the sole path to it.
+  - job_name: shohruhdev-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["api:8080"]
+        labels:
+          service: api
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

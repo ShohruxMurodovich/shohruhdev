@@ -1,0 +1,268 @@
+/* ==========================================================================
+   Custom utilities
+   ==========================================================================
+   Tailwind v4's @utility directive registers these as real utilities, so they
+   compose with variants (hover:, md:, dark:) exactly like built-ins. Defining
+   them as plain classes in @layer components would not.
+   ========================================================================== */
+
+/* ------------------------------------------------------------------ duration
+   Tailwind v4 has no --duration-* or --ease-* theme namespace, so the tokens in
+   theme.css are plain custom properties and need utilities to reach them. */
+@utility dur-instant {
+  transition-duration: var(--dur-instant);
+}
+@utility dur-fast {
+  transition-duration: var(--dur-fast);
+}
+@utility dur-base {
+  transition-duration: var(--dur-base);
+}
+@utility dur-slow {
+  transition-duration: var(--dur-slow);
+}
+
+@utility ease-out-quart {
+  transition-timing-function: var(--ease-out-quart);
+}
+@utility ease-out-expo {
+  transition-timing-function: var(--ease-out-expo);
+}
+@utility ease-spring {
+  transition-timing-function: var(--ease-spring);
+}
+
+/* -------------------------------------------------------------------- glass
+   Measured, not decorative: --glass-bg is card at 72% over the page background,
+   which keeps --foreground at 17.4:1 and --brand-fg at 6.92:1 through the blur.
+   The contrast test asserts both.
+
+   backdrop-filter is gated behind @supports because without it the fallback is a
+   72%-opaque panel — still legible, just not frosted. Applying blur where it is
+   unsupported would silently produce a semi-transparent header with text
+   overlapping the content behind it. */
+@utility glass {
+  background-color: var(--glass-bg);
+  border-color: var(--glass-border);
+
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  }
+}
+
+/* ----------------------------------------------------------------- surfaces */
+@utility card-surface {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+}
+
+@utility card-interactive {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  transition-property: background-color, border-color, box-shadow, transform;
+  transition-duration: var(--dur-base);
+  transition-timing-function: var(--ease-out-quart);
+
+  &:hover {
+    background-color: var(--card-hover);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-lg);
+  }
+
+  /* Lift on hover only where a real pointer exists. On touch, :hover sticks
+     after a tap and leaves the card visibly raised until you tap elsewhere. */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      transform: translateY(-2px);
+    }
+  }
+}
+
+/* -------------------------------------------------------------------- brand */
+@utility text-gradient-brand {
+  background-image: linear-gradient(
+    135deg,
+    var(--foreground) 0%,
+    var(--brand-fg) 55%,
+    var(--color-brand-400) 100%
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+
+  /* A gradient clipped to text is invisible in forced-colors mode, because the
+     system palette overrides the background image but the text stays
+     transparent. Restoring a real colour there is the difference between a
+     heading and a blank space. */
+  @media (forced-colors: active) {
+    background-image: none;
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+  }
+}
+
+@utility badge-brand {
+  background-color: var(--brand-subtle);
+  border: 1px solid var(--brand-border);
+  color: var(--brand-fg);
+  border-radius: 9999px;
+}
+
+/* --------------------------------------------------------------- animated bg
+   Large, soft radial gradients — deliberately NOT blurred shapes.
+   `filter: blur()` on a large animated element forces the compositor to
+   re-rasterise every frame, which measurably destroys INP on mid-range Android.
+   A pre-softened radial gradient is free by comparison. */
+@utility bg-aurora {
+  position: relative;
+  isolation: isolate;
+
+  /* `overflow: clip`, not `hidden`, and not omitted.
+   *
+   * The ::before below bleeds 20% past every edge so the gradients have room to
+   * drift without their falloff showing. Without clipping, that overhang counts
+   * toward document scroll width — at 375px it added 75px of horizontal page
+   * scroll, which is invisible on desktop and immediately obvious on a phone.
+   *
+   * `clip` rather than `hidden` because `hidden` makes this a scroll container,
+   * which breaks `position: sticky` for descendants — and the site header is
+   * sticky. `clip` clips without that side effect. */
+  overflow: clip;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -20%;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      radial-gradient(
+        40% 45% at 18% 12%,
+        oklch(0.475 0.112 241.67 / 0.22) 0%,
+        transparent 70%
+      ),
+      radial-gradient(
+        35% 40% at 82% 8%,
+        oklch(0.59 0.125 241.67 / 0.16) 0%,
+        transparent 70%
+      ),
+      radial-gradient(
+        50% 50% at 50% 100%,
+        oklch(0.396 0.094 241.67 / 0.14) 0%,
+        transparent 70%
+      );
+
+    @media (prefers-reduced-motion: no-preference) {
+      animation: aurora-drift 24s var(--ease-in-out-quart) infinite alternate;
+    }
+  }
+}
+
+@keyframes aurora-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(2%, -1.5%, 0) scale(1.06);
+  }
+}
+
+/* Subtle grid, for hero and section backdrops. */
+@utility bg-grid {
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size: 3rem 3rem;
+  /* Fades the grid out at the edges so it reads as texture, not a table. */
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, black 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(
+    ellipse 70% 60% at 50% 0%,
+    black 30%,
+    transparent 75%
+  );
+}
+
+/* ------------------------------------------------------------------ layout */
+@utility container-page {
+  width: 100%;
+  max-width: var(--container-page);
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+
+  @media (width >= 40rem) {
+    padding-inline: 2rem;
+  }
+  @media (width >= 64rem) {
+    padding-inline: 2.5rem;
+  }
+}
+
+@utility container-content {
+  width: 100%;
+  max-width: var(--container-content);
+  margin-inline: auto;
+}
+
+/* ------------------------------------------------------------------- a11y */
+
+/* Visually hidden but available to screen readers. The 1px/clip technique
+   rather than display:none, which removes it from the accessibility tree too. */
+@utility sr-only-custom {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* Skip link: hidden until focused, then pinned top-left. Must be the first
+   focusable element in the DOM to be useful. */
+@utility skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -100%;
+  z-index: 100;
+  padding: 0.625rem 1rem;
+  border-radius: var(--radius-md);
+  background-color: var(--brand);
+  color: var(--brand-foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  transition: top var(--dur-fast) var(--ease-out-quart);
+
+  &:focus-visible {
+    top: 1rem;
+  }
+}
+
+/* ------------------------------------------------------------------ text */
+@utility text-balance-heading {
+  text-wrap: balance;
+}
+
+/* Line clamping. -webkit-box is still the only cross-browser mechanism; the
+   modern `line-clamp` property is not yet universally supported. */
+@utility line-clamp-2-safe {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* --------------------------------------------------------------- scrollers
+   Horizontal scroller for wide content (tables, code blocks, card rails).
+   Wide content must scroll inside its own container — the page body itself must
+   never scroll horizontally. */
+@utility scroll-x {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+}

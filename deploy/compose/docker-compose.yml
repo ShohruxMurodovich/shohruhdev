@@ -1,0 +1,399 @@
+# shohruhdev.uz — full local stack.
+#
+# Run from the repo root so relative paths resolve there:
+#   docker compose --project-directory . -f deploy/compose/docker-compose.yml up
+# or just `make dev`, which does exactly that.
+#
+# The startup ordering is the load-bearing part of this file. `depends_on` with
+# `condition: service_healthy` (not the bare list form) makes Compose actually wait
+# for a passing healthcheck, and `service_completed_successfully` on migrate
+# guarantees the API never starts against an un-migrated schema. Without those
+# conditions the API starts, fails to find its tables, and crash-loops until
+# Postgres happens to be ready — which looks like an application bug.
+
+name: shohruhdev
+
+services:
+  # -------------------------------------------------------------------------
+  # postgres
+  # -------------------------------------------------------------------------
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-shdev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-shohruhdev}
+      # Enables checksums and scram auth on a fresh cluster. Only applies at
+      # initdb time, so it must be right on first boot.
+      POSTGRES_INITDB_ARGS: "--data-checksums --auth-host=scram-sha-256"
+    command:
+      # Pinned so ad-hoc queries agree with the generated tsvector columns, which
+      # were built with the explicit 'english' config. A mismatch produces
+      # searches that silently return nothing.
+      - "-c"
+      - "default_text_search_config=pg_catalog.english"
+      - "-c"
+      - "max_connections=100"
+      - "-c"
+      - "shared_buffers=256MB"
+      - "-c"
+      - "work_mem=8MB"
+      # Log slow queries so a missing index shows up in the logs rather than as
+      # vague slowness.
+      - "-c"
+      - "log_min_duration_statement=200"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      # Bound to loopback only. Without the 127.0.0.1 prefix Docker publishes on
+      # 0.0.0.0 and punches through the host firewall, exposing Postgres to the
+      # local network.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      # -d and -U matter: bare pg_isready reports the server is up while the
+      # target database is still being created by initdb.
+      test:
+        ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-shdev} -d ${POSTGRES_DB:-shohruhdev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks: [backend]
+
+  # -------------------------------------------------------------------------
+  # redis
+  # -------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 256mb
+      # allkeys-lru, not noeviction: this is a cache, and under memory pressure
+      # evicting the coldest key is correct. noeviction would make writes fail
+      # instead, turning a full cache into an outage.
+      - --maxmemory-policy
+      - allkeys-lru
+    volumes:
+      - redis-data:/data
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+
+  # -------------------------------------------------------------------------
+  # minio
+  # -------------------------------------------------------------------------
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY is required}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?MINIO_SECRET_KEY is required}
+      # Presigned URLs are signed for this origin. If it disagrees with the host
+      # the browser actually PUTs to, every upload fails with
+      # SignatureDoesNotMatch — the single most common MinIO misconfiguration.
+      MINIO_BROWSER_REDIRECT_URL: ${MINIO_PUBLIC_URL:-http://localhost:9001}
+    volumes:
+      - minio-data:/data
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks: [backend]
+
+  # Creates the bucket and sets its policy, then exits. A one-shot job rather
+  # than application startup logic, so the API does not need bucket-admin rights
+  # at runtime.
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_BUCKET: ${MINIO_BUCKET:-shohruhdev-media}
+    entrypoint: |
+      /bin/sh -c '
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ACCESS_KEY" "$$MINIO_SECRET_KEY"
+        mc mb --ignore-existing "local/$$MINIO_BUCKET"
+        # download-only: objects are publicly readable so next/image can fetch
+        # them, but nobody can list the bucket or write without a presigned URL.
+        mc anonymous set download "local/$$MINIO_BUCKET"
+        echo "bucket $$MINIO_BUCKET ready"
+      '
+    networks: [backend]
+    restart: "no"
+
+  # -------------------------------------------------------------------------
+  # migrate — runs to completion before the API starts
+  # -------------------------------------------------------------------------
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-shdev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-shohruhdev}
+      POSTGRES_SSLMODE: disable
+      # config.Validate() checks every field, including ones migrate never uses,
+      # so these have to be present even though only the Postgres block matters.
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      ANALYTICS_SALT: ${ANALYTICS_SALT}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+    networks: [backend]
+    restart: "no"
+
+  # -------------------------------------------------------------------------
+  # api
+  # -------------------------------------------------------------------------
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: api
+      args:
+        VERSION: ${APP_VERSION:-dev}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      # The critical one: the API will not start until migrations have applied
+      # successfully. A failed migration blocks the deploy instead of producing a
+      # service that 500s on every query.
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      APP_VERSION: ${APP_VERSION:-dev}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      API_HOST: 0.0.0.0
+      API_PORT: 8080
+      # nginx is the only ingress, and it reaches the API over this private
+      # network — so forwarded headers are trustworthy here.
+      API_TRUST_PROXY: "true"
+
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+
+      # Service names, not localhost. Inside a container `localhost` is the
+      # container itself.
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-shdev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-shohruhdev}
+      POSTGRES_SSLMODE: disable
+
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_BUCKET: ${MINIO_BUCKET:-shohruhdev-media}
+      MINIO_USE_SSL: "false"
+      MINIO_PUBLIC_URL: ${MINIO_PUBLIC_URL:-http://localhost:9000}
+
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_USERNAME: ${GITHUB_USERNAME:-ShohruxMurodovich}
+
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-noreply@shohruhdev.uz}
+      SMTP_TO: ${SMTP_TO:-}
+
+      ANALYTICS_SALT: ${ANALYTICS_SALT}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+
+      OTEL_ENABLED: ${OTEL_ENABLED:-true}
+      OTEL_EXPORTER_OTLP_ENDPOINT: otel-collector:4317
+      OTEL_SERVICE_NAME: shohruhdev-api
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1.0}
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    networks: [backend, observability]
+
+  # -------------------------------------------------------------------------
+  # web
+  # -------------------------------------------------------------------------
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        # NEXT_PUBLIC_* are inlined at build time, so they belong here as build
+        # args. Supplying them only under `environment` bakes `undefined` into the
+        # client bundle.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+        API_INTERNAL_URL: http://api:8080
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # Server-side fetches go over the compose network; the browser uses the
+      # public URL baked in at build time. They are genuinely different values.
+      API_INTERNAL_URL: http://api:8080
+      MEDIA_HOSTNAME: ${MEDIA_HOSTNAME:-localhost}
+      MEDIA_PORT: ${MEDIA_PORT:-9000}
+      MEDIA_PROTOCOL: ${MEDIA_PROTOCOL:-http}
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [backend]
+
+  # -------------------------------------------------------------------------
+  # nginx
+  # -------------------------------------------------------------------------
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./deploy/nginx/snippets:/etc/nginx/snippets:ro
+    ports:
+      - "${NGINX_HTTP_PORT:-8081}:80"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/nginx-health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [backend]
+
+  # -------------------------------------------------------------------------
+  # observability
+  # -------------------------------------------------------------------------
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    restart: unless-stopped
+    command: ["--config=/etc/otel/config.yaml"]
+    volumes:
+      - ./deploy/observability/otel-collector.yml:/etc/otel/config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"
+    networks: [observability]
+
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      # Required for Grafana's "Explore → metrics browser" to work.
+      - --web.enable-lifecycle
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks: [observability]
+
+  loki:
+    image: grafana/loki:latest
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/config.yml"]
+    volumes:
+      - ./deploy/observability/loki-config.yml:/etc/loki/config.yml:ro
+      - loki-data:/loki
+    networks: [observability]
+
+  promtail:
+    image: grafana/promtail:latest
+    restart: unless-stopped
+    command: ["-config.file=/etc/promtail/config.yml"]
+    volumes:
+      - ./deploy/observability/promtail.yml:/etc/promtail/config.yml:ro
+      # Docker's JSON log files, plus the socket so labels can be enriched with
+      # container names rather than raw IDs.
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [loki]
+    networks: [observability]
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on: [prometheus, loki]
+    networks: [observability]
+
+# ---------------------------------------------------------------------------
+# networks
+#
+# Split so the observability stack cannot reach Postgres, Redis or MinIO. Grafana
+# and Prometheus have no business touching the database, and a single flat network
+# would give a compromised Grafana plugin a direct route to it.
+#
+# `api` is the only service on both.
+# ---------------------------------------------------------------------------
+networks:
+  backend:
+    driver: bridge
+  observability:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  prometheus-data:
+  loki-data:
+  grafana-data:

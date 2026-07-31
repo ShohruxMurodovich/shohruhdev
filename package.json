@@ -1,0 +1,15 @@
+{
+  "name": "shohruhdev",
+  "private": true,
+  "packageManager": "pnpm@9.13.2",
+  "scripts": {
+    "dev": "pnpm --dir apps/web dev",
+    "build": "pnpm --dir apps/web build",
+    "lint": "pnpm --dir apps/web lint",
+    "typecheck": "pnpm --dir apps/web typecheck",
+    "test": "pnpm --dir apps/web test:run"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

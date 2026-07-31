@@ -1,0 +1,39 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+
+processors:
+  # Batching is not optional at any real volume — one export per span would
+  # dominate the collector's own CPU budget.
+  batch:
+    timeout: 5s
+    send_batch_size: 512
+
+  # A hard ceiling, so a trace burst cannot OOM the collector and take the whole
+  # observability stack down with it.
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+    spike_limit_mib: 64
+
+exporters:
+  debug:
+    verbosity: basic
+
+service:
+  telemetry:
+    logs:
+      level: warn
+  pipelines:
+    traces:
+      receivers: [otlp]
+      # memory_limiter must come FIRST. Placed after batch it can only shed load
+      # that has already been buffered, which is precisely the memory it was meant
+      # to protect.
+      processors: [memory_limiter, batch]
+      # Debug exporter for now. Tempo or Jaeger drops in here in Phase 7 without
+      # touching the API at all — the collector is the indirection that makes the
+      # tracing backend swappable.
+      exporters: [debug]
