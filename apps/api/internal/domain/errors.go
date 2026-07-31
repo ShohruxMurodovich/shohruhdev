@@ -87,10 +87,14 @@ func NewValidationError(fields ...FieldError) *ValidationError {
 	return &ValidationError{Fields: fields}
 }
 
-// Add appends a field error, returning the receiver so calls chain.
-func (e *ValidationError) Add(field, message string) *ValidationError {
+// Add appends a field error.
+//
+// Returns nothing on purpose. It previously returned the receiver to allow
+// chaining, which no caller used — and because *ValidationError implements error,
+// every `ve.Add(...)` statement then looked to errcheck like a discarded error. A
+// linter suppression to enable unused ergonomics is the wrong trade.
+func (e *ValidationError) Add(field, message string) {
 	e.Fields = append(e.Fields, FieldError{Field: field, Message: message})
-	return e
 }
 
 // HasErrors reports whether anything failed. Use it to decide between returning

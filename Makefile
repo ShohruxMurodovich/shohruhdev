@@ -6,7 +6,11 @@
 
 SHELL         := /bin/bash
 .DEFAULT_GOAL := help
-.ONESHELL:
+
+# No .ONESHELL. macOS ships GNU Make 3.81, which predates it and ignores it
+# silently — so relying on it produces recipes that work for whoever has a newer
+# Make and break for everyone else. Every multi-line recipe here is joined with
+# backslash continuations instead, which works on all versions.
 
 COMPOSE_FILE  := deploy/compose/docker-compose.yml
 COMPOSE_PROD  := deploy/compose/docker-compose.prod.yml
@@ -102,28 +106,51 @@ ps: ## Show service status
 	@$(COMPOSE) ps
 
 .PHONY: wait-healthy
+# One shell command joined with backslashes, NOT a multi-line recipe.
+#
+# macOS ships GNU Make 3.81 (2006), and `.ONESHELL:` — which would run a recipe's
+# lines in a single shell — landed in 3.82. On 3.81 the directive is silently
+# ignored and every line gets its own shell, so a `for` loop written across lines
+# fails with `syntax error: unexpected end of file` and a variable set on one line
+# is gone by the next. Silently, because Make does not warn about a directive it
+# does not know.
+#
+# Backslash continuation works on every version, so that is what this uses.
 wait-healthy: ## Block until services report healthy
-	@services="$(or $(SERVICES),postgres redis minio api web)"
-	@echo "→ waiting for: $$services"
-	@for s in $$services; do
-	  printf "  %-12s" "$$s"
-	  for i in $$(seq 1 90); do
-	    cid=$$($(COMPOSE) ps -q $$s 2>/dev/null)
-	    if [ -z "$$cid" ]; then printf " not running\n"; break; fi
-	    state=$$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' $$cid 2>/dev/null)
-	    case "$$state" in
-	      healthy|running) printf " $$state\n"; break ;;
-	      exited|dead)     printf " $$state — check: make logs SERVICE=$$s\n"; exit 1 ;;
-	      *)               printf "."; sleep 1 ;;
-	    esac
-	    if [ $$i -eq 90 ]; then printf " timeout after 90s\n"; exit 1; fi
-	  done
+	@services="$(or $(SERVICES),postgres redis minio api web)"; \
+	echo "→ waiting for: $$services"; \
+	for s in $$services; do \
+	  printf "  %-12s" "$$s"; \
+	  settled=""; \
+	  for i in $$(seq 1 90); do \
+	    cid=$$($(COMPOSE) ps -q $$s 2>/dev/null); \
+	    if [ -z "$$cid" ]; then printf " not running\n"; settled="absent"; break; fi; \
+	    state=$$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' $$cid 2>/dev/null); \
+	    case "$$state" in \
+	      healthy|running) printf " $$state\n"; settled="up"; break ;; \
+	      exited|dead)     printf " $$state — check: make logs SERVICE=$$s\n"; exit 1 ;; \
+	      *)               printf "."; sleep 1 ;; \
+	    esac; \
+	  done; \
+	  if [ -z "$$settled" ]; then printf " timeout after 90s\n"; exit 1; fi; \
 	done
 
 ##@ Database
 
 .PHONY: migrate
-migrate: ## Apply all pending migrations
+# Runs natively, not through the compose `migrate` service.
+#
+# The service embeds the .sql files into its image with //go:embed, so a newly
+# written migration is invisible to it until the image is rebuilt — and `migrate`
+# then reports success while silently applying nothing. That is the worst possible
+# failure mode for a migration tool. The container path still exists for `make dev`,
+# where the image is built anyway; the developer-facing target reads from disk.
+migrate: ## Apply all pending migrations (reads migrations/ from disk)
+	@cd $(API_DIR) && go run ./cmd/migrate up
+
+.PHONY: migrate-container
+migrate-container: ## Apply migrations via the compose service (rebuilds the image first)
+	@$(COMPOSE) build migrate
 	@$(COMPOSE) run --rm migrate
 
 .PHONY: migrate-down
@@ -140,8 +167,12 @@ migrate-create: ## Create a migration: make migrate-create NAME=add_foo
 	@cd $(API_DIR) && go run ./cmd/migrate create $(NAME)
 
 .PHONY: seed
-seed: ## Seed the database with resume-derived content
-	@cd $(API_DIR) && go run ./cmd/migrate seed
+seed: ## Seed the database with resume-derived content (idempotent)
+	@cd $(API_DIR) && go run ./cmd/seed
+
+.PHONY: seed-check
+seed-check: ## Validate the seed data without touching the database
+	@cd $(API_DIR) && go run ./cmd/seed -check
 
 .PHONY: psql
 psql: ## Open psql inside the container

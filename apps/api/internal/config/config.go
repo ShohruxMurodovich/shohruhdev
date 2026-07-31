@@ -484,9 +484,24 @@ func joinErrors(errs []error, sep string) string {
 // error with no context about which variable was wrong.
 // ---------------------------------------------------------------------------
 
+// env reads a string variable, trimming surrounding whitespace.
+//
+// The trim is not cosmetic, and it was missing here while every typed helper below
+// already had it. The Makefile does `-include .env` followed by `export`, and Make
+// strips a trailing `# comment` from an assignment while KEEPING the whitespace that
+// preceded it. So `LOG_LEVEL=debug  # debug | info` becomes the literal `"debug  "`
+// in the environment of anything Make launches, and that exported value shadows the
+// clean one Docker Compose would have parsed from the same file.
+//
+// The failure is unpleasant to diagnose because it is invisible: the .env file looks
+// right, `docker compose config` from a plain shell looks right, and only the path
+// through Make is broken. A trailing space in a configuration value is never
+// meaningful, so trimming is always correct.
 func env(key, fallback string) string {
-	if v, ok := os.LookupEnv(key); ok && v != "" {
-		return v
+	if v, ok := os.LookupEnv(key); ok {
+		if trimmed := strings.TrimSpace(v); trimmed != "" {
+			return trimmed
+		}
 	}
 	return fallback
 }

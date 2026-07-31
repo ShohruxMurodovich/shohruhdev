@@ -68,6 +68,11 @@ linters:
             - github.com/google/uuid
             - github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/domain
             - github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/platform/obs
+            # The shared read-through cache helper. Allowed by exact path rather
+            # than opening up all of internal/usecase, so one use case still
+            # cannot import another — that would let orchestration logic form a
+            # graph nobody can follow.
+            - github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/cached
           deny:
             - pkg: gorm.io
               desc: "use cases depend on repository PORTS, not GORM — inject domain.UnitOfWork for transactions"
@@ -118,7 +123,7 @@ linters:
       # In a sort-column allowlist like `{"created_at": "created_at"}`, replacing
       # both sides with a constant adds indirection and makes the mapping harder
       # to check against the actual table.
-      ignore-string-values: '^(created_at|updated_at|published_at|title|name|views|operation|outcome|postgres|redis)$'
+      ignore-string-values: '^(created_at|updated_at|published_at|sort_order|title|name|views|login|operation|outcome|postgres|redis)$'
 
     gocritic:
       disabled-checks:
@@ -126,6 +131,14 @@ linters:
 
   exclusions:
     rules:
+      # Seed data is declarative content transcribed from the résumé. Its repeated
+      # literals are real repetitions in the source document — the same job title at
+      # two companies, the same company named in both a role and a timeline entry.
+      # Hoisting those into constants would make the data harder to check against
+      # the résumé, which is the only thing that matters in that package.
+      - path: internal/seed/
+        linters:
+          - goconst
       # Tests legitimately reach across boundaries to build fixtures, and long
       # table-driven test functions are the idiom, not a smell.
       - path: _test\.go

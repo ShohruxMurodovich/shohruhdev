@@ -6,6 +6,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/domain"
+	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/transport/http/middleware"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/transport/http/response"
 )
 
@@ -35,6 +36,68 @@ func (s *Server) registerRoutes(d Deps) {
 	health := v1.Group("/health")
 	health.Get("/", d.Health.Live)
 	health.Get("/ready", d.Health.Ready)
+
+	// ---- global rate limit ----
+	//
+	// Mounted on /api/v1 rather than at the root, so a Prometheus scrape can never
+	// be throttled by visitor traffic. Registered after health for the same reason:
+	// a liveness probe that gets a 429 will be interpreted as a dead container and
+	// the orchestrator will restart a perfectly healthy service.
+	if s.cfg.RateLimit.Enabled {
+		v1.Use(middleware.RateLimit(d.Cache, s.log, middleware.RateLimitConfig{
+			Name:   "global",
+			Max:    s.cfg.RateLimit.Max,
+			Window: s.cfg.RateLimit.Window,
+		}))
+	}
+
+	// ---- projects ----
+	//
+	// The static segments are registered BEFORE /:slug. Fiber matches in
+	// registration order, so a /:slug registered first would swallow /featured and
+	// /filters as if they were project slugs — and the failure is a confusing 404
+	// for a route that visibly exists.
+	projects := v1.Group("/projects")
+	projects.Get("/", d.Project.List)
+	projects.Get("/featured", d.Project.Featured)
+	projects.Get("/slugs", d.Project.Slugs)
+	projects.Get("/filters", d.Project.Filters)
+	projects.Get("/:slug", d.Project.BySlug)
+
+	// ---- profile ----
+	v1.Get("/profile", d.Profile.Full)
+	v1.Get("/stats", d.Profile.Stats)
+	v1.Get("/settings", d.Profile.Settings)
+
+	// ---- github activity ----
+	v1.Get("/github/activity", d.GitHub.Activity)
+
+	// ---- contact ----
+	//
+	// Its own much stricter bucket, on top of the global one. A contact form is the
+	// only unauthenticated write on the public site, so it is the only endpoint
+	// where abuse costs something real — a full inbox and an SMTP bill.
+	//
+	// Note the argument order. Fiber v3's Add() does
+	// `append([]any{handler}, handlers...)`, so the FIRST argument runs first and the
+	// variadic ones run after it. Passing the limiter in the variadic position —
+	// `Post(path, handler, limiter)` — registers it downstream of a handler that
+	// never calls c.Next(), so it is unreachable and the endpoint is unprotected
+	// while looking protected. The limiter goes first; the handler goes last.
+	//
+	// The parameter type is []any rather than []fiber.Handler, because the same
+	// variadic accepts route-scoped config as well as handlers.
+	contactChain := []any{}
+	if s.cfg.RateLimit.Enabled {
+		contactChain = append(contactChain, middleware.RateLimit(d.Cache, s.log,
+			middleware.RateLimitConfig{
+				Name:   "contact",
+				Max:    s.cfg.RateLimit.ContactMax,
+				Window: s.cfg.RateLimit.ContactWindow,
+			}))
+	}
+	contactChain = append(contactChain, d.Contact.Submit)
+	v1.Post("/contact", contactChain[0], contactChain[1:]...)
 
 	// ---- 404 ----
 	//

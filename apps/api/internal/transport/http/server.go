@@ -15,7 +15,9 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/recover"
 
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/config"
+	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/domain"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/platform/obs"
+	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/transport/http/handler"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/transport/http/middleware"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/transport/http/response"
 )
@@ -35,7 +37,16 @@ type Deps struct {
 	Config  *config.Config
 	Logger  *slog.Logger
 	Metrics *obs.Metrics
+
+	// Cache backs the rate limiter. Nil is a supported state — the limiter then
+	// passes every request through rather than refusing to start.
+	Cache domain.Cache
+
 	Health  handlerHealth
+	Project *handler.Project
+	Profile *handler.Profile
+	Contact *handler.Contact
+	GitHub  *handler.GitHub
 }
 
 // handlerHealth is the minimal interface the router needs from the health handler,
@@ -76,7 +87,19 @@ func NewServer(d Deps) *Server {
 			Loopback: true,
 			Private:  true,
 		},
-		ProxyHeader: proxyHeader(cfg.App.TrustProxy),
+
+		// ProxyHeader is deliberately LEFT UNSET.
+		//
+		// Setting it makes Ctx.IP() return that header's value with no fallback, so
+		// a request without the header gets an empty IP — see the long comment in
+		// middleware/clientip.go. Client-address resolution happens in
+		// middleware.ResolveClientIP instead, which walks CF-Connecting-IP →
+		// X-Forwarded-For → socket peer and can never return empty.
+		ProxyHeader: "",
+
+		// Reject malformed values in forwarded headers rather than passing them
+		// through to become log fields and Redis keys.
+		EnableIPValidation: true,
 
 		// The API is JSON-only; no template engine, no static files. Both are
 		// the web app's job.
@@ -95,6 +118,10 @@ func NewServer(d Deps) *Server {
 
 	// Request ID and logger next, so everything after this point is traceable.
 	app.Use(middleware.RequestContext(d.Logger, cfg.App.TrustProxy))
+
+	// Client address, resolved once. Before the access log, so every log line
+	// carries the real address rather than an empty field.
+	app.Use(middleware.ResolveClientIP(cfg.App.TrustProxy))
 	app.Use(middleware.Metrics(d.Metrics))
 	app.Use(middleware.AccessLog(d.Logger))
 
@@ -173,15 +200,6 @@ func isStreamingRoute(c fiber.Ctx) bool {
 
 func hasPrefix(s, prefix string) bool {
 	return len(s) >= len(prefix) && s[:len(prefix)] == prefix
-}
-
-func proxyHeader(trust bool) string {
-	if trust {
-		// Cloudflare's header is more trustworthy than X-Forwarded-For behind
-		// Cloudflare, because CF overwrites it and clients cannot prepend to it.
-		return "CF-Connecting-IP"
-	}
-	return ""
 }
 
 func hstsMaxAge(production bool) int {

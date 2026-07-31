@@ -64,7 +64,7 @@ func AccessLog(base *slog.Logger) fiber.Handler {
 			slog.String("route", routePattern(c)),
 			slog.Int("status", status),
 			slog.Duration("duration", elapsed),
-			slog.String("ip", c.IP()),
+			slog.String("ip", ClientIP(c)),
 		}
 		// User agent is useful for triage but long and noisy, so it is attached
 		// only when something went wrong.
