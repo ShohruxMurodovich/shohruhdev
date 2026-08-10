@@ -23,7 +23,15 @@ export default defineConfig({
      * rather than inferred from a glob in a config somewhere else.
      */
     environment: "node",
-    include: ["tests/**/*.test.ts", "src/**/*.test.{ts,tsx}"],
+    /**
+     * `.tsx` as well as `.ts` under tests/.
+     *
+     * This previously matched only `tests/**` + `.test.ts`, which silently SKIPPED
+     * component tests — vitest reported a green run by never collecting them at all,
+     * which is the worst possible failure mode for a test runner. The Markdown
+     * security suite is a .tsx file and was invisible until this was widened.
+     */
+    include: ["tests/**/*.test.{ts,tsx}", "src/**/*.test.{ts,tsx}"],
     globals: false,
     // Fail loudly on an unhandled rejection instead of passing with a warning
     // buried in the output.

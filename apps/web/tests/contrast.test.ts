@@ -140,7 +140,9 @@ describe("brand accent — the #006295 problem", () => {
     const fg = resolve(":root", "--brand-fg");
 
     // AAA on the page background, where most accent text actually sits.
-    expect(contrast(fg, resolve(":root", "--background"))).toBeGreaterThanOrEqual(AAA_TEXT);
+    expect(contrast(fg, resolve(":root", "--background"))).toBeGreaterThanOrEqual(
+      AAA_TEXT,
+    );
 
     // Elevated surfaces reduce the ratio (6.84:1 card, 6.62:1 popover). Demanding
     // AAA there would mean lightening the accent past the point where it still
@@ -179,9 +181,10 @@ describe("text legibility", () => {
         } catch {
           continue; // light mode does not redeclare every surface
         }
-        expect(contrast(fg, bg), `--foreground on ${s} (${label})`).toBeGreaterThanOrEqual(
-          AA_TEXT,
-        );
+        expect(
+          contrast(fg, bg),
+          `--foreground on ${s} (${label})`,
+        ).toBeGreaterThanOrEqual(AA_TEXT);
       }
     });
 
@@ -210,12 +213,14 @@ describe("borders — the 1.4.11 distinction", () => {
       const control = resolve(mode, "--border-control");
       const bg = resolve(mode, "--background");
       const card = resolve(mode, "--card");
-      expect(contrast(control, bg), `control border on bg (${mode})`).toBeGreaterThanOrEqual(
-        AA_NON_TEXT,
-      );
-      expect(contrast(control, card), `control border on card (${mode})`).toBeGreaterThanOrEqual(
-        AA_NON_TEXT,
-      );
+      expect(
+        contrast(control, bg),
+        `control border on bg (${mode})`,
+      ).toBeGreaterThanOrEqual(AA_NON_TEXT);
+      expect(
+        contrast(control, card),
+        `control border on card (${mode})`,
+      ).toBeGreaterThanOrEqual(AA_NON_TEXT);
     }
   });
 
@@ -227,7 +232,9 @@ describe("borders — the 1.4.11 distinction", () => {
     const decorative = resolve(":root", "--border");
     const control = resolve(":root", "--border-control");
     expect(decorative).not.toBe(control);
-    expect(contrast(decorative, resolve(":root", "--background"))).toBeLessThan(AA_NON_TEXT);
+    expect(contrast(decorative, resolve(":root", "--background"))).toBeLessThan(
+      AA_NON_TEXT,
+    );
   });
 });
 
@@ -334,7 +341,9 @@ describe("selection", () => {
       const bg = resolve(mode, "--background");
       const selBg = flatten(resolve(mode, "--selection-bg"), bg);
       const selFg = resolve(mode, "--selection-fg");
-      expect(contrast(selFg, selBg), `selection (${mode})`).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(contrast(selFg, selBg), `selection (${mode})`).toBeGreaterThanOrEqual(
+        AA_TEXT,
+      );
     }
   });
 });

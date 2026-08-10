@@ -266,3 +266,43 @@
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
 }
+
+/* --------------------------------------------------------------- animations
+   Keyframes for the small number of animations that are not CSS transitions.
+
+   Declared in @theme so Tailwind generates the `animate-*` utility. A bare
+   @keyframes block plus a hand-written class would work, but it would sit
+   outside the token system and `animate-caret` would not be a real utility —
+   so tailwind-merge could not resolve a conflict with another animation. */
+@theme {
+  --animate-caret: caret-blink 1.05s steps(1, end) infinite;
+  --animate-count-up: count-up 0.6s ease-out both;
+}
+
+/* The terminal / typing caret.
+   steps(1, end) rather than a smooth ease: a real terminal caret snaps between
+   on and off. Easing it produces a soft pulse that reads as a glow, not a
+   cursor. */
+@keyframes caret-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Statistic counters entering view. Deliberately opacity and transform only —
+   both are compositor properties, so this cannot trigger layout. */
+@keyframes count-up {
+  from {
+    opacity: 0;
+    transform: translateY(0.35rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

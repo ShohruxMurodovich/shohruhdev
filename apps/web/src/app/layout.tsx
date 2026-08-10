@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { ThemeProvider } from "@/components/layout/theme-provider";
 import { fontVariables } from "@/lib/fonts";
 import { siteUrl } from "@/lib/env";
 import "./globals.css";
@@ -69,16 +70,23 @@ export default function RootLayout({
       data-scroll-behavior="smooth"
       className={fontVariables}
     >
-      <body className="min-h-dvh bg-background text-foreground antialiased">
+      {/*
+        flex-col on the body, so the footer's `mt-auto` pushes it to the bottom on a
+        short page. Without it a 404 leaves the footer floating mid-viewport.
+      */}
+      <body className="flex min-h-dvh flex-col bg-background text-foreground antialiased">
         {/*
           First focusable element in the DOM, so a keyboard user can bypass the
           navigation on the first Tab. Hidden until focused (see the skip-link
           utility). WCAG 2.4.1.
+
+          Outside ThemeProvider deliberately: it needs no theme context, and keeping it
+          first in the DOM is the entire point of a skip link.
         */}
         <a href="#main" className="skip-link">
           Skip to content
         </a>
-        {children}
+        <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
   );
