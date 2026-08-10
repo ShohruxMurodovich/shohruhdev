@@ -19,7 +19,10 @@ type Runner struct {
 	profile  *postgres.ProfileRepo
 	taxonomy *postgres.TaxonomyRepo
 	settings *postgres.SettingsRepo
-	log      *slog.Logger
+	// users is used only by SeedAdmin. Nil disables the admin bootstrap rather
+	// than panicking, so a caller that only wants content is not forced to wire it.
+	users *postgres.UserRepo
+	log   *slog.Logger
 }
 
 // NewRunner constructs the seeder.
@@ -29,6 +32,7 @@ func NewRunner(
 	profile *postgres.ProfileRepo,
 	taxonomy *postgres.TaxonomyRepo,
 	settings *postgres.SettingsRepo,
+	users *postgres.UserRepo,
 	log *slog.Logger,
 ) *Runner {
 	return &Runner{
@@ -37,6 +41,7 @@ func NewRunner(
 		profile:  profile,
 		taxonomy: taxonomy,
 		settings: settings,
+		users:    users,
 		log:      log,
 	}
 }

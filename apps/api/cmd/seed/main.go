@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -82,6 +83,7 @@ func run(checkOnly bool, blogDir string) error {
 		c.Repos.Profile,
 		c.Repos.Taxonomy,
 		c.Repos.Settings,
+		c.Repos.Users,
 		c.Logger,
 	)
 
@@ -116,6 +118,20 @@ func run(checkOnly bool, blogDir string) error {
 		articles, archived = syncRes.Indexed, syncRes.Archived
 	}
 
+	// The administrator is bootstrapped last, so its "you can now sign in" line is
+	// the final thing on screen rather than scrolling away under the content
+	// counts — and because a generated password is printed exactly once.
+	admin, err := runner.SeedAdmin(ctx, cfg.Admin)
+	switch {
+	case errors.Is(err, seed.ErrAdminEmailMissing):
+		c.Logger.Warn("admin bootstrap skipped; the panel will have no accounts",
+			slog.String("hint", "set ADMIN_EMAIL and ADMIN_PASSWORD"))
+	case err != nil:
+		return fmt.Errorf("seed admin: %w", err)
+	default:
+		reportAdmin(c.Logger, admin)
+	}
+
 	c.Logger.Info("seed complete",
 		slog.Duration("took", time.Since(start)),
 		slog.Int("categories", res.Categories),
@@ -133,4 +149,39 @@ func run(checkOnly bool, blogDir string) error {
 		slog.Int("settings", res.Settings),
 	)
 	return nil
+}
+
+// reportAdmin prints the bootstrap outcome.
+//
+// A generated password goes to STDOUT, never through the logger. In production
+// the logger is a JSON handler feeding Promtail into Loki, so logging the
+// credential would persist it, ship it, and index it — three copies of a secret
+// whose entire design is that only one exists. The operator's terminal is the one
+// place it can be shown and then be gone.
+func reportAdmin(log *slog.Logger, res *seed.AdminResult) {
+	action := "already present"
+	if res.Created {
+		action = "created"
+	}
+	log.Info("admin account "+action,
+		slog.String("email", res.Email),
+		slog.Bool("password_written", res.PasswordSet),
+		slog.Bool("admin_role_granted", res.RoleAttached),
+	)
+
+	if res.GeneratedPassword == "" {
+		return
+	}
+	fmt.Printf(`
+  ┌──────────────────────────────────────────────────────────────┐
+  │  ADMIN PASSWORD GENERATED — shown once, not stored anywhere   │
+  └──────────────────────────────────────────────────────────────┘
+
+    email     %s
+    password  %s
+
+  Sign in at /admin, then change it. To choose your own instead,
+  set ADMIN_PASSWORD and re-run: it will be applied on the next seed.
+
+`, res.Email, res.GeneratedPassword)
 }

@@ -1,11 +1,15 @@
 package container
 
 import (
+	"fmt"
 	"log/slog"
 
+	redisadapter "github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/adapter/cache/redis"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/adapter/github"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/adapter/mail/smtp"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/domain"
+	platformauth "github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/platform/auth"
+	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/auth"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/blog"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/comment"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/contact"
@@ -16,6 +20,7 @@ import (
 
 // Services holds the constructed use cases.
 type Services struct {
+	Auth     *auth.Service
 	Projects *project.Service
 	Blog     *blog.Service
 	Comments *comment.Service
@@ -70,8 +75,49 @@ func (c *Container) initAdapters() {
 // reads top to bottom as a dependency graph. The one non-obvious edge: the profile
 // service takes the project repository, because the statistics count published
 // projects and that count belongs on the same payload as the years of experience.
-func (c *Container) initServices() {
+func (c *Container) initServices() error {
+	/*
+	 The issuer is constructed first, because it is the only thing here that can
+	 fail — it refuses a signing secret shorter than 32 bytes. HMAC-SHA256's
+	 security is bounded by its key length, and a weak secret is brute-forceable
+	 offline against any token an attacker holds, at which point they can mint an
+	 admin token. Boot is the only place that can be caught.
+	*/
+	issuer, err := platformauth.NewIssuer(platformauth.IssuerConfig{
+		Secret:   c.Config.Auth.AccessSecret,
+		TTL:      c.Config.Auth.AccessTTL,
+		Issuer:   c.Config.App.URL,
+		Audience: c.Config.App.URL,
+		Now:      c.Clock.Now,
+	})
+	if err != nil {
+		return fmt.Errorf("container: access token issuer: %w", err)
+	}
+
+	/*
+	 The denylist needs the raw Redis client, so it is nil when Redis is not
+	 configured. auth.Service handles a nil denylist by skipping the check — the
+	 access token is still signature-verified and short-lived, and refusing to
+	 boot without Redis would make the cache a hard dependency of authentication.
+	*/
+	var denylist domain.Denylist
+	if c.Cache != nil {
+		denylist = redisadapter.NewDenylist(c.Cache.Client())
+	} else {
+		c.Logger.Warn("redis unavailable; signed-out access tokens will remain valid until they expire",
+			slog.Duration("access_ttl", c.Config.Auth.AccessTTL))
+	}
+
 	c.Services = &Services{
+		Auth: auth.New(
+			c.Repos.Users,
+			c.Repos.Sessions,
+			denylist,
+			issuer,
+			c.Clock,
+			c.Logger,
+			auth.Config{RefreshTTL: c.Config.Auth.RefreshTTL},
+		),
 		Projects: project.New(
 			c.Repos.Projects,
 			c.Repos.Taxonomy,
@@ -129,4 +175,5 @@ func (c *Container) initServices() {
 			c.Config.GitHub.CacheTTL,
 		),
 	}
+	return nil
 }

@@ -40,6 +40,7 @@ type Config struct {
 	Redis     Redis
 	Storage   Storage
 	Auth      Auth
+	Admin     Admin
 	OAuth     OAuth
 	GitHub    GitHub
 	SMTP      SMTP
@@ -143,6 +144,22 @@ type Auth struct {
 	CookieDomain  string
 	CookieSecure  bool
 	BcryptCost    int
+}
+
+// Admin holds the bootstrap administrator's identity.
+//
+// Read by the seeder, never by the running service. It exists so `make seed` can
+// produce a database somebody can actually sign into — a panel with no accounts
+// and no way to create one is not a working deployment.
+//
+// There is deliberately no default password. A default would be identical on
+// every deployment of this repository and published in it, which is the single
+// most exploited class of misconfiguration there is. With none set, the seeder
+// generates one, prints it once, and never stores it.
+type Admin struct {
+	Email    string
+	Name     string
+	Password string
 }
 
 // OAuth holds provider credentials. Empty credentials disable that provider
@@ -281,6 +298,11 @@ func Load() (*Config, error) {
 			CookieDomain:  env("COOKIE_DOMAIN", ""),
 			CookieSecure:  envBool("COOKIE_SECURE", false),
 			BcryptCost:    envInt("BCRYPT_COST", 12),
+		},
+		Admin: Admin{
+			Email:    env("ADMIN_EMAIL", "shohrux.job@gmail.com"),
+			Name:     env("ADMIN_NAME", "Shohrux Abdullaev"),
+			Password: env("ADMIN_PASSWORD", ""),
 		},
 		OAuth: OAuth{
 			GitHubClientID:     env("OAUTH_GITHUB_CLIENT_ID", ""),

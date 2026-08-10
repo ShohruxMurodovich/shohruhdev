@@ -155,6 +155,15 @@ type UserRepository interface {
 	Update(ctx context.Context, u *User) error
 	SoftDelete(ctx context.Context, id uuid.UUID) error
 
+	// SetPassword writes a new hash.
+	//
+	// Separate from Update, and deliberately so: a password change is a distinct
+	// action with distinct authorisation, and routing it through the general
+	// updater would mean every caller of Update could silently change — or
+	// blank — a credential. Update's column list excludes password_hash for the
+	// same reason.
+	SetPassword(ctx context.Context, id uuid.UUID, hash string) error
+
 	ByID(ctx context.Context, id uuid.UUID) (*User, error)
 	ByEmail(ctx context.Context, email string) (*User, error)
 	ByGitHubID(ctx context.Context, githubID string) (*User, error)

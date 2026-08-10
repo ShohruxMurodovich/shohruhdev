@@ -94,12 +94,17 @@ func run() error {
 		Metrics: c.Metrics,
 		Cache:   c.Cache,
 		Health:  health,
-		Project: handler.NewProject(c.Services.Projects, mediaBaseURL),
-		Blog:    handler.NewBlog(c.Services.Blog, mediaBaseURL),
-		Comment: handler.NewComment(c.Services.Comments, log),
-		Profile: handler.NewProfile(c.Services.Profile, c.Clock, mediaBaseURL),
-		Contact: handler.NewContact(c.Services.Contact, log),
-		GitHub:  handler.NewGitHub(c.Services.GitHub),
+		Auth:    handler.NewAuth(c.Services.Auth, log, cfg.Auth),
+		// The same service satisfies both fields — the handler needs all of it,
+		// the middleware needs one method. The narrow interface is what stops a
+		// middleware from ever being able to sign somebody in.
+		AuthService: c.Services.Auth,
+		Project:     handler.NewProject(c.Services.Projects, mediaBaseURL),
+		Blog:        handler.NewBlog(c.Services.Blog, mediaBaseURL),
+		Comment:     handler.NewComment(c.Services.Comments, log),
+		Profile:     handler.NewProfile(c.Services.Profile, c.Clock, mediaBaseURL),
+		Contact:     handler.NewContact(c.Services.Contact, log),
+		GitHub:      handler.NewGitHub(c.Services.GitHub),
 	})
 
 	// Sample pool stats on a ticker.
