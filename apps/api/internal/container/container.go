@@ -92,7 +92,12 @@ func New(ctx context.Context, cfg *config.Config) (c *Container, err error) {
 	// repositories, then the use cases that compose both.
 	c.initAdapters()
 	c.initRepos()
-	c.initServices()
+	if err := c.initServices(); err != nil {
+		// A failure here is a misconfiguration — a JWT secret too short to secure
+		// HS256, for instance — and it must stop the boot. A service that starts
+		// with an unsafe signing key is worse than one that refuses to start.
+		return nil, err
+	}
 
 	logger.Info("container ready",
 		slog.String("env", string(cfg.App.Env)),

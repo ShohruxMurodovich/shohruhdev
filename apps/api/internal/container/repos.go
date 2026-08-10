@@ -19,6 +19,8 @@ type Repos struct {
 	Taxonomy *postgres.TaxonomyRepo
 	Settings *postgres.SettingsRepo
 	Messages *postgres.MessageRepo
+	Users    *postgres.UserRepo
+	Sessions *postgres.SessionRepo
 }
 
 // initRepos constructs every repository.
@@ -35,5 +37,7 @@ func (c *Container) initRepos() {
 		Taxonomy: postgres.NewTaxonomyRepo(c.GORM),
 		Settings: postgres.NewSettingsRepo(c.GORM),
 		Messages: postgres.NewMessageRepo(c.GORM),
+		Users:    postgres.NewUserRepo(c.GORM),
+		Sessions: postgres.NewSessionRepo(c.GORM),
 	}
 }

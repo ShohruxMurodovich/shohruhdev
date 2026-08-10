@@ -51,6 +51,40 @@ func (s *Server) registerRoutes(d Deps) {
 		}))
 	}
 
+	// ---- authentication ----
+	//
+	// Sign-in gets the strictest bucket on the service. It is the one endpoint
+	// where a successful guess is worth something, so the limit is about
+	// credential stuffing rather than about load — and it is per-IP, on top of
+	// the global limit, because a stuffing run is many attempts from few sources.
+	auth := v1.Group("/auth")
+
+	signInChain := []any{}
+	if s.cfg.RateLimit.Enabled {
+		signInChain = append(signInChain, middleware.RateLimit(d.Cache, s.log,
+			middleware.RateLimitConfig{
+				Name:   "signin",
+				Max:    s.cfg.RateLimit.AuthMax,
+				Window: s.cfg.RateLimit.Window,
+			}))
+	}
+	signInChain = append(signInChain, d.Auth.SignIn)
+	auth.Post("/sign-in", signInChain[0], signInChain[1:]...)
+
+	// Refresh is NOT behind RequireAuth: its whole purpose is to run when the
+	// access token has expired. It authenticates with the refresh cookie instead.
+	auth.Post("/refresh", d.Auth.Refresh)
+
+	// Sign-out IS behind RequireAuth, so the access token's JTI can be
+	// denylisted. Without a verified token there is no JTI to revoke, and the
+	// token would keep working for the rest of its life.
+	authed := auth.Group("", middleware.RequireAuth(d.AuthService, s.log))
+	authed.Post("/sign-out", d.Auth.SignOut)
+	authed.Post("/sign-out-everywhere", d.Auth.SignOutEverywhere)
+	authed.Get("/me", d.Auth.Me)
+	authed.Get("/sessions", d.Auth.Sessions)
+	authed.Delete("/sessions/:id", d.Auth.RevokeSession)
+
 	// ---- projects ----
 	//
 	// The static segments are registered BEFORE /:slug. Fiber matches in

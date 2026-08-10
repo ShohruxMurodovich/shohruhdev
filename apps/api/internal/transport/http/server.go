@@ -42,13 +42,17 @@ type Deps struct {
 	// passes every request through rather than refusing to start.
 	Cache domain.Cache
 
-	Health  handlerHealth
-	Project *handler.Project
-	Blog    *handler.Blog
-	Comment *handler.Comment
-	Profile *handler.Profile
-	Contact *handler.Contact
-	GitHub  *handler.GitHub
+	Health handlerHealth
+	Auth   *handler.Auth
+	// AuthService backs the RequireAuth middleware. Narrowed to one method, so
+	// the middleware can identify a caller and nothing else.
+	AuthService middleware.AuthService
+	Project     *handler.Project
+	Blog        *handler.Blog
+	Comment     *handler.Comment
+	Profile     *handler.Profile
+	Contact     *handler.Contact
+	GitHub      *handler.GitHub
 }
 
 // handlerHealth is the minimal interface the router needs from the health handler,

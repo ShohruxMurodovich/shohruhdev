@@ -68,6 +68,19 @@ linters:
             - github.com/google/uuid
             - github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/domain
             - github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/platform/obs
+            # Password hashing and token signing. Allowed by exact path, NOT by
+            # opening up all of internal/platform — platform/db and
+            # platform/cache hold GORM and Redis, and a use case reaching those
+            # is the boundary violation this list exists to stop.
+            #
+            # This one is admitted because it is pure computation: bcrypt, HMAC,
+            # crypto/rand. No I/O, no framework, no clock it does not take as a
+            # parameter — the same character as platform/obs above. Hiding it
+            # behind a domain port would abstract over a choice that cannot
+            # actually vary: the schema's 60-character CHECK on password_hash
+            # pins bcrypt, so "swap the hasher" is a migration, not an
+            # injection.
+            - github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/platform/auth
             # The shared read-through cache helper. Allowed by exact path rather
             # than opening up all of internal/usecase, so one use case still
             # cannot import another — that would let orchestration logic form a
