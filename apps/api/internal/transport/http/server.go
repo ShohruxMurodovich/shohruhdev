@@ -5,7 +5,9 @@ package http
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -53,6 +55,14 @@ type Deps struct {
 	Profile     *handler.Profile
 	Contact     *handler.Contact
 	GitHub      *handler.GitHub
+
+	// Admin handlers. Grouped rather than one per resource: they share a
+	// permission model and a lifecycle, and forty fields here would obscure the
+	// public surface above.
+	AdminContent *handler.AdminContent
+	AdminProfile *handler.AdminProfile
+	AdminMedia   *handler.AdminMedia
+	AdminSystem  *handler.AdminSystem
 }
 
 // handlerHealth is the minimal interface the router needs from the health handler,
@@ -189,6 +199,62 @@ func NewServer(d Deps) *Server {
 	s := &Server{app: app, cfg: cfg, log: d.Logger, metrics: d.Metrics}
 	s.registerRoutes(d)
 	return s
+}
+
+/*
+Validate refuses a Deps with a handler missing.
+
+── WHY THIS EXISTS ──
+
+A nil handler pointer is not a compile error and not a registration error. Go
+evaluates `d.Auth.SignIn` as a method VALUE on a nil pointer perfectly happily,
+so the route registers, the server starts, every probe passes — and the first
+request to that endpoint panics on a nil receiver and returns a 500 with no
+indication of the cause.
+
+That is exactly how this was found: an admin handler was left unwired, the API
+booted clean, and the failure surfaced as "invalid memory address" in a stack
+trace three layers deep. Checking at construction turns a mystery 500 in
+production into a named failure at boot, where it belongs.
+*/
+func (d Deps) Validate() error {
+	required := []struct {
+		name    string
+		missing bool
+	}{
+		{"Config", d.Config == nil},
+		{"Logger", d.Logger == nil},
+		{"Metrics", d.Metrics == nil},
+		{"Health", d.Health == nil},
+		{"Auth", d.Auth == nil},
+		{"AuthService", d.AuthService == nil},
+		{"Project", d.Project == nil},
+		{"Blog", d.Blog == nil},
+		{"Comment", d.Comment == nil},
+		{"Profile", d.Profile == nil},
+		{"Contact", d.Contact == nil},
+		{"GitHub", d.GitHub == nil},
+		{"AdminContent", d.AdminContent == nil},
+		{"AdminProfile", d.AdminProfile == nil},
+		{"AdminMedia", d.AdminMedia == nil},
+		{"AdminSystem", d.AdminSystem == nil},
+	}
+
+	var missing []string
+	for _, dep := range required {
+		if dep.missing {
+			missing = append(missing, dep.name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("http: these dependencies were not wired: %s",
+			strings.Join(missing, ", "))
+	}
+
+	// Cache is deliberately absent from the list. Nil is a SUPPORTED state — the
+	// rate limiter passes requests through rather than refusing to start — and
+	// listing it here would turn a documented degradation into a boot failure.
+	return nil
 }
 
 // isStreamingRoute reports whether compression must be skipped.

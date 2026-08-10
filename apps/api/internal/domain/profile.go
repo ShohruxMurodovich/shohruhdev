@@ -258,3 +258,22 @@ type Language struct {
 	SortOrder   int
 	Timestamps
 }
+
+// Valid reports whether the platform is one the site knows how to render.
+//
+// An unknown platform would reach the UI with no icon and no link handling, so it
+// is rejected at the boundary rather than rendered as a bare string.
+func (p SocialPlatform) Valid() bool {
+	switch p {
+	case SocialGitHub, SocialLinkedIn, SocialTelegram, SocialEmail,
+		SocialTwitter, SocialWebsite, SocialPhone:
+		return true
+	default:
+		return false
+	}
+}
+
+// SocialPlatformList is the human-readable allowlist, for error messages.
+func SocialPlatformList() string {
+	return "github, linkedin, telegram, email, twitter, website, phone"
+}

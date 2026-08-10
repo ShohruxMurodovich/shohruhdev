@@ -101,3 +101,47 @@ func (e *ValidationError) Add(field, message string) {
 // the error and returning nil, so an empty ValidationError is never returned as
 // a non-nil error — a classic nil-interface bug.
 func (e *ValidationError) HasErrors() bool { return len(e.Fields) > 0 }
+
+/*
+PublicMessage lets an error supply its own client-facing text.
+
+The transport layer's default is a canned message per category — "The resource
+conflicts with an existing one" — and that default is right: an error's text
+routinely contains a table name, a constraint, or a fragment of a query, none of
+which belongs in a response.
+
+But some errors ARE the explanation. "This is the last active administrator" is
+the entire content of the failure, and replacing it with the generic conflict
+message leaves the operator with a 409 and no idea what conflicted. This is the
+opt-in for those: an error that implements it is stating that its message was
+written to be read by a user.
+
+Opt-in, never automatic. The default stays safe, and making an error public is a
+deliberate act at the point where the message is written.
+*/
+type PublicMessage interface {
+	error
+	// PublicMessage returns text safe to return to a client.
+	PublicMessage() string
+}
+
+// publicError attaches a client-safe message to a wrapped sentinel.
+type publicError struct {
+	err     error
+	message string
+}
+
+func (e *publicError) Error() string         { return e.err.Error() }
+func (e *publicError) Unwrap() error         { return e.err }
+func (e *publicError) PublicMessage() string { return e.message }
+
+// WithPublicMessage marks an error's text as safe to show.
+//
+// The wrapped error keeps its identity, so errors.Is still finds the sentinel and
+// the status code is unchanged — only the message the client sees differs.
+func WithPublicMessage(err error, message string) error {
+	if err == nil {
+		return nil
+	}
+	return &publicError{err: err, message: message}
+}

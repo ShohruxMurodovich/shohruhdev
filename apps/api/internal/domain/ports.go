@@ -100,6 +100,11 @@ type BlogRepository interface {
 	// Related finds posts sharing tags with the given post.
 	Related(ctx context.Context, postID uuid.UUID, limit int) ([]BlogPost, error)
 
+	// SetStatus changes only the status column, for the admin list's quick
+	// actions. Separate from Update because a status change must not require the
+	// caller to hold — and therefore be able to rewrite — the whole post.
+	SetStatus(ctx context.Context, id uuid.UUID, status PostStatus) error
+
 	IncrementViews(ctx context.Context, id uuid.UUID) error
 	ReplaceTags(ctx context.Context, postID uuid.UUID, tagIDs []uuid.UUID) error
 	Count(ctx context.Context, f BlogFilter) (int64, error)
@@ -397,6 +402,9 @@ type Storage interface {
 	Exists(ctx context.Context, key string) (bool, error)
 	// PublicURL returns the browser-facing URL for an object.
 	PublicURL(key string) string
+	// Bucket is recorded on every media row, so an asset stays resolvable after
+	// the configured bucket changes.
+	Bucket() string
 	EnsureBucket(ctx context.Context) error
 }
 

@@ -174,6 +174,148 @@ func (s *Server) registerRoutes(d Deps) {
 	contactChain = append(contactChain, d.Contact.Submit)
 	v1.Post("/contact", contactChain[0], contactChain[1:]...)
 
+	// ---- admin ----
+	//
+	// Everything below RequireAuth. RequirePermission is applied PER RESOURCE
+	// rather than once at the group, because the roles differ by resource: an
+	// editor may write posts and must not touch users or settings, and a group-
+	// level check could only express the union of those.
+	//
+	// The permission strings match the arrays seeded into the roles table by the
+	// auth migration. An admin holds "*", which domain.User.Can treats as
+	// matching everything.
+	admin := v1.Group("/admin", middleware.RequireAuth(d.AuthService, s.log))
+
+	// Dashboard and analytics.
+	admin.Get("/dashboard", middleware.RequirePermission("analytics:read"), d.AdminSystem.Dashboard)
+	admin.Get("/analytics", middleware.RequirePermission("analytics:read"), d.AdminSystem.Analytics)
+
+	// Projects.
+	adminProjects := admin.Group("/projects")
+	adminProjects.Get("/", middleware.RequirePermission("projects:read"), d.AdminContent.ListProjects)
+	adminProjects.Post("/", middleware.RequirePermission("projects:write"), d.AdminContent.CreateProject)
+	// The static segment is registered BEFORE /:id, or Fiber matches /reorder as
+	// a project id and answers "not a valid id" for a route that exists.
+	adminProjects.Post("/reorder", middleware.RequirePermission("projects:write"), d.AdminContent.ReorderProjects)
+	adminProjects.Get("/:id", middleware.RequirePermission("projects:read"), d.AdminContent.GetProject)
+	adminProjects.Put("/:id", middleware.RequirePermission("projects:write"), d.AdminContent.UpdateProject)
+	adminProjects.Delete("/:id", middleware.RequirePermission("projects:write"), d.AdminContent.DeleteProject)
+	adminProjects.Post("/:id/restore", middleware.RequirePermission("projects:write"), d.AdminContent.RestoreProject)
+	adminProjects.Put("/:id/images", middleware.RequirePermission("projects:write"), d.AdminContent.ReplaceProjectImages)
+	// Purge is admin-only, not editor-writable. It is the one content operation
+	// with no undo.
+	adminProjects.Delete("/:id/purge", middleware.RequireRole(domain.RoleAdmin), d.AdminContent.PurgeProject)
+
+	// Blog.
+	adminPosts := admin.Group("/posts")
+	adminPosts.Get("/", middleware.RequirePermission("blog:read"), d.AdminContent.ListPosts)
+	adminPosts.Post("/", middleware.RequirePermission("blog:write"), d.AdminContent.CreatePost)
+	adminPosts.Get("/:id", middleware.RequirePermission("blog:read"), d.AdminContent.GetPost)
+	adminPosts.Put("/:id", middleware.RequirePermission("blog:write"), d.AdminContent.UpdatePost)
+	adminPosts.Patch("/:id/status", middleware.RequirePermission("blog:write"), d.AdminContent.SetPostStatus)
+	adminPosts.Delete("/:id", middleware.RequirePermission("blog:write"), d.AdminContent.DeletePost)
+	adminPosts.Post("/:id/restore", middleware.RequirePermission("blog:write"), d.AdminContent.RestorePost)
+	adminPosts.Delete("/:id/purge", middleware.RequireRole(domain.RoleAdmin), d.AdminContent.PurgePost)
+
+	// Comments. Moderation is its own permission: an editor who writes posts is
+	// not automatically the person who decides which replies appear under them.
+	adminComments := admin.Group("/comments")
+	adminComments.Get("/", middleware.RequirePermission("comments:read"), d.Comment.AdminList)
+	adminComments.Patch("/:id", middleware.RequirePermission("comments:moderate"), d.Comment.Moderate)
+	adminComments.Delete("/:id", middleware.RequirePermission("comments:moderate"), d.Comment.Delete)
+
+	// Taxonomy. Filed under content rather than settings, because renaming a
+	// category is an editorial act.
+	adminCategories := admin.Group("/categories")
+	adminCategories.Get("/", middleware.RequirePermission("projects:read"), d.AdminContent.ListCategories)
+	adminCategories.Post("/", middleware.RequirePermission("projects:write"), d.AdminContent.CreateCategory)
+	adminCategories.Put("/:id", middleware.RequirePermission("projects:write"), d.AdminContent.UpdateCategory)
+	adminCategories.Delete("/:id", middleware.RequirePermission("projects:write"), d.AdminContent.DeleteCategory)
+
+	adminTags := admin.Group("/tags")
+	adminTags.Get("/", middleware.RequirePermission("blog:read"), d.AdminContent.ListTags)
+	adminTags.Post("/", middleware.RequirePermission("blog:write"), d.AdminContent.CreateTag)
+	adminTags.Put("/:id", middleware.RequirePermission("blog:write"), d.AdminContent.UpdateTag)
+	adminTags.Delete("/:id", middleware.RequirePermission("blog:write"), d.AdminContent.DeleteTag)
+
+	// Media.
+	adminMedia := admin.Group("/media")
+	adminMedia.Get("/", middleware.RequirePermission("media:read"), d.AdminMedia.List)
+	// Static before /:id, again.
+	adminMedia.Post("/upload", middleware.RequirePermission("media:write"), d.AdminMedia.RequestUpload)
+	adminMedia.Get("/:id", middleware.RequirePermission("media:read"), d.AdminMedia.Get)
+	adminMedia.Post("/:id/complete", middleware.RequirePermission("media:write"), d.AdminMedia.CompleteUpload)
+	adminMedia.Put("/:id", middleware.RequirePermission("media:write"), d.AdminMedia.Update)
+	adminMedia.Delete("/:id", middleware.RequirePermission("media:write"), d.AdminMedia.Delete)
+
+	// Profile: nine sub-resources, all behind one permission. They are edited
+	// together, by the same person, on the same screen.
+	adminProfile := admin.Group("/profile", middleware.RequirePermission("profile:write"))
+
+	adminProfile.Post("/skill-groups", d.AdminProfile.CreateSkillGroup)
+	adminProfile.Put("/skill-groups/:id", d.AdminProfile.UpdateSkillGroup)
+	adminProfile.Delete("/skill-groups/:id", d.AdminProfile.DeleteSkillGroup)
+
+	adminProfile.Post("/skills", d.AdminProfile.CreateSkill)
+	adminProfile.Post("/skills/reorder", d.AdminProfile.ReorderSkills)
+	adminProfile.Put("/skills/:id", d.AdminProfile.UpdateSkill)
+	adminProfile.Delete("/skills/:id", d.AdminProfile.DeleteSkill)
+
+	adminProfile.Post("/experiences", d.AdminProfile.CreateExperience)
+	adminProfile.Put("/experiences/:id", d.AdminProfile.UpdateExperience)
+	adminProfile.Delete("/experiences/:id", d.AdminProfile.DeleteExperience)
+
+	adminProfile.Post("/timeline", d.AdminProfile.CreateTimelineEntry)
+	adminProfile.Put("/timeline/:id", d.AdminProfile.UpdateTimelineEntry)
+	adminProfile.Delete("/timeline/:id", d.AdminProfile.DeleteTimelineEntry)
+
+	adminProfile.Post("/education", d.AdminProfile.CreateEducation)
+	adminProfile.Put("/education/:id", d.AdminProfile.UpdateEducation)
+	adminProfile.Delete("/education/:id", d.AdminProfile.DeleteEducation)
+
+	adminProfile.Post("/certificates", d.AdminProfile.CreateCertificate)
+	adminProfile.Put("/certificates/:id", d.AdminProfile.UpdateCertificate)
+	adminProfile.Delete("/certificates/:id", d.AdminProfile.DeleteCertificate)
+
+	adminProfile.Post("/testimonials", d.AdminProfile.CreateTestimonial)
+	adminProfile.Put("/testimonials/:id", d.AdminProfile.UpdateTestimonial)
+	adminProfile.Delete("/testimonials/:id", d.AdminProfile.DeleteTestimonial)
+
+	// PUT rather than POST: both are keyed by a natural key — platform, and
+	// language name — so there is exactly one GitHub link and one entry for
+	// English. An upsert is the honest verb.
+	adminProfile.Put("/social-links", d.AdminProfile.UpsertSocialLink)
+	adminProfile.Delete("/social-links/:id", d.AdminProfile.DeleteSocialLink)
+	adminProfile.Put("/languages", d.AdminProfile.UpsertLanguage)
+	adminProfile.Delete("/languages/:id", d.AdminProfile.DeleteLanguage)
+
+	// Inbox.
+	adminMessages := admin.Group("/messages")
+	adminMessages.Get("/", middleware.RequirePermission("messages:read"), d.AdminSystem.ListMessages)
+	adminMessages.Get("/:id", middleware.RequirePermission("messages:read"), d.AdminSystem.GetMessage)
+	adminMessages.Patch("/:id", middleware.RequirePermission("messages:read"), d.AdminSystem.TriageMessage)
+	adminMessages.Delete("/:id", middleware.RequirePermission("messages:read"), d.AdminSystem.DeleteMessage)
+
+	// Settings and accounts are ADMIN-ONLY by role, not by permission.
+	//
+	// Both are about who can change the system rather than about content, and the
+	// seeded editor role deliberately holds no permission that would reach them —
+	// so a role check states the intent directly rather than relying on a
+	// permission nobody has been granted.
+	adminSettings := admin.Group("/settings", middleware.RequireRole(domain.RoleAdmin))
+	adminSettings.Get("/", d.AdminSystem.ListSettings)
+	adminSettings.Put("/", d.AdminSystem.UpdateSettings)
+
+	adminUsers := admin.Group("/users", middleware.RequireRole(domain.RoleAdmin))
+	adminUsers.Get("/", d.AdminSystem.ListUsers)
+	adminUsers.Post("/", d.AdminSystem.CreateUser)
+	// Before /:id — "roles" is not a user id.
+	adminUsers.Get("/roles", d.AdminSystem.ListRoles)
+	adminUsers.Get("/:id", d.AdminSystem.GetUser)
+	adminUsers.Put("/:id", d.AdminSystem.UpdateUser)
+	adminUsers.Put("/:id/password", d.AdminSystem.SetUserPassword)
+	adminUsers.Delete("/:id", d.AdminSystem.DeleteUser)
+
 	// ---- 404 ----
 	//
 	// A catch-all so an unknown path returns the standard error envelope rather

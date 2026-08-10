@@ -200,12 +200,16 @@ func (c Comment) DisplayName() string {
 
 // BlogFilter narrows a post list query.
 type BlogFilter struct {
-	Status         PostStatus
-	CategoryID     *uuid.UUID
-	CategorySlug   string
-	TagSlugs       []string
-	AuthorID       *uuid.UUID
-	Featured       *bool
+	Status       PostStatus
+	CategoryID   *uuid.UUID
+	CategorySlug string
+	TagSlugs     []string
+	AuthorID     *uuid.UUID
+	Featured     *bool
+	// Search is a substring match for the admin list. The public search goes
+	// through the generated tsvector instead — stemmed and ranked, which is
+	// right for a reader and wrong for an editor looking for a known title.
+	Search         string
 	IncludeDeleted bool
 	// PublishedBefore bounds scheduled posts out of public listings.
 	PublishedBefore *time.Time

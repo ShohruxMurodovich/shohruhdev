@@ -452,3 +452,16 @@ func truncate(s string, n int) string {
 	}
 	return cut
 }
+
+// AdminList returns a page of comments for moderation.
+//
+// An empty status lists every state, which is what the moderation queue's "all"
+// tab wants. Uncached: a moderator approving a comment must see it move.
+func (s *Service) AdminList(ctx context.Context, status domain.CommentStatus, page, perPage int) (domain.Page[domain.Comment], error) {
+	if status != "" && !status.Valid() {
+		return domain.Page[domain.Comment]{}, domain.NewValidationError(domain.FieldError{
+			Field: "status", Message: "must be one of pending, approved, rejected, spam",
+		})
+	}
+	return s.repo.List(ctx, status, domain.NewPageRequest(page, perPage))
+}

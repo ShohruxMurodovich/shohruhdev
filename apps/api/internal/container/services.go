@@ -7,26 +7,37 @@ import (
 	redisadapter "github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/adapter/cache/redis"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/adapter/github"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/adapter/mail/smtp"
+	miniostorage "github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/adapter/storage/minio"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/domain"
 	platformauth "github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/platform/auth"
+	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/analytics"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/auth"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/blog"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/comment"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/contact"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/githubstats"
+	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/media"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/profile"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/project"
+	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/settings"
+	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/taxonomy"
+	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/user"
 )
 
 // Services holds the constructed use cases.
 type Services struct {
-	Auth     *auth.Service
-	Projects *project.Service
-	Blog     *blog.Service
-	Comments *comment.Service
-	Profile  *profile.Service
-	Contact  *contact.Service
-	GitHub   *githubstats.Service
+	Auth      *auth.Service
+	Projects  *project.Service
+	Blog      *blog.Service
+	Comments  *comment.Service
+	Profile   *profile.Service
+	Contact   *contact.Service
+	GitHub    *githubstats.Service
+	Media     *media.Service
+	Taxonomy  *taxonomy.Service
+	Settings  *settings.Service
+	Users     *user.Service
+	Analytics *analytics.Service
 }
 
 // Adapters holds the outbound adapters, kept on the container so their
@@ -39,6 +50,11 @@ type Adapters struct {
 	// GitHub is nil when no token is configured. The stats use case then reports
 	// ErrDegraded and the heatmap renders a skeleton.
 	GitHub domain.GitHubSource
+	// Storage is nil when object storage is not configured. Uploads then report
+	// ErrStorageUnavailable and every page still renders — the same posture as
+	// the mailer, for the same reason: an optional dependency must not be able
+	// to stop the process from booting.
+	Storage domain.Storage
 }
 
 // initAdapters constructs the outbound adapters.
@@ -56,6 +72,25 @@ func (c *Container) initAdapters() {
 		// nobody is notified — which is a state the operator needs to know about,
 		// because it looks identical to "no enquiries" from the outside.
 		c.Logger.Warn("smtp not configured; contact submissions will be stored without email notification")
+	}
+
+	storage, err := miniostorage.New(c.Config.Storage, c.Logger)
+	switch {
+	case err != nil:
+		// A malformed endpoint is a configuration error worth surfacing, but not
+		// worth refusing to boot over — the site serves every page without
+		// storage, and an operator fixing the URL should not also be fighting a
+		// crash loop.
+		c.Logger.Error("object storage could not be constructed; uploads are disabled",
+			slog.String("error", err.Error()))
+	case storage != nil:
+		c.Adapters.Storage = storage
+		c.Logger.Info("object storage configured",
+			slog.String("bucket", c.Config.Storage.Bucket),
+			slog.String("public_url", c.Config.Storage.PublicURL))
+	default:
+		c.Logger.Warn("object storage not configured; media uploads will be refused",
+			slog.String("hint", "set MINIO_ENDPOINT, MINIO_ACCESS_KEY and MINIO_SECRET_KEY"))
 	}
 
 	if c.Config.GitHub.Enabled() {
@@ -165,6 +200,27 @@ func (c *Container) initServices() error {
 				NotifyTo: c.Config.SMTP.To,
 				SiteName: c.Config.App.Name,
 			},
+		),
+		Media: media.New(
+			c.Repos.Media,
+			// The concrete adapter is nil-typed when storage is unconfigured, and
+			// a nil *minio.Storage in a domain.Storage interface is NOT a nil
+			// interface — the media service's `s.storage == nil` check would be
+			// false and every call would panic on a nil receiver. Passing the
+			// already-interface-typed field avoids constructing that value at all.
+			c.Adapters.Storage,
+			c.Clock,
+			c.Logger,
+		),
+		Taxonomy: taxonomy.New(c.Repos.Taxonomy, c.Cache, c.Logger),
+		Settings: settings.New(c.Repos.Settings, c.Cache, c.Logger),
+		Users:    user.New(c.Repos.Users, c.Repos.Sessions, c.Clock, c.Logger),
+		Analytics: analytics.New(
+			c.Repos.Analytics,
+			c.Cache,
+			c.Clock,
+			c.Logger,
+			analytics.Config{Salt: c.Config.Analytics.Salt},
 		),
 		GitHub: githubstats.New(
 			c.Adapters.GitHub,

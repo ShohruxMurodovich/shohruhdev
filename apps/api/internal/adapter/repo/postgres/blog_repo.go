@@ -516,6 +516,13 @@ func (r *BlogRepo) filtered(q *gorm.DB, f domain.BlogFilter) *gorm.DB {
 	if f.Status != "" {
 		q = q.Where("status = ?", f.Status)
 	}
+	if f.Search != "" {
+		pattern := likePattern(f.Search)
+		q = q.Where(
+			`(title ILIKE ? ESCAPE '\' OR slug ILIKE ? ESCAPE '\' OR excerpt ILIKE ? ESCAPE '\')`,
+			pattern, pattern, pattern,
+		)
+	}
 	if f.PublishedBefore != nil {
 		q = q.Where("published_at IS NOT NULL AND published_at <= ?", *f.PublishedBefore)
 	}
