@@ -108,6 +108,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.7,
     },
     {
+      url: `${siteUrl}/terminal`,
+      changeFrequency: "monthly",
+      priority: 0.6,
+    },
+    {
       // Daily, because its content is read live from GitHub rather than from our own
       // database — it genuinely does change without a deploy.
       url: `${siteUrl}/opensource`,

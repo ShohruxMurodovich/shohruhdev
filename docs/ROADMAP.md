@@ -255,9 +255,66 @@ trains people to paste production signing keys into a web page.
 
 ---
 
-## Phase 5 — Terminal ⬜
+## Phase 5 — Terminal ✅
 
-Command registry, shared content snapshot, history, autocomplete, `neofetch`. Keyboard-trap-free completion and a live region for screen readers.
+- ✅ 21 commands in a registry, every one a pure function from (args, content) → lines
+- ✅ One content snapshot, assembled server-side from the same cached readers the site uses
+- ✅ Structured output segments — never HTML strings, so links are real links
+- ✅ History (↑/↓), Tab completion, Ctrl+L, Ctrl+C, Escape
+- ✅ **Tab completion that is not a keyboard trap**
+- ✅ `role="log"` scrollback, reachable by keyboard
+- ✅ A fake filesystem that maps onto real routes — `cd projects` genuinely navigates
+
+### The keyboard trap, avoided
+
+Almost every web terminal binds Tab to completion unconditionally, which means
+focus enters the input and cannot leave by keyboard — a WCAG 2.1.2 failure that
+strands a keyboard user with no recourse but the browser's own UI.
+
+The rule here: Tab completes **only** when the input is non-empty, the caret is at
+the end, and there is at least one candidate. Otherwise Tab does what Tab does.
+Shift+Tab is never intercepted. Driven in a real browser:
+
+| Situation | Tab intercepted? |
+|---|---|
+| Empty input | **no** — focus moves |
+| No candidates (`zzzz`) | **no** — focus moves |
+| Caret mid-string | **no** — focus moves |
+| Shift+Tab, any state | **no** — focus moves |
+| Candidates, caret at end | yes — completes `neo` → `neofetch` |
+
+Ambiguous completion returns the longest common prefix and lists the candidates
+rather than silently choosing one — `p` stays `p` and shows `posts projects pwd`.
+
+**Verified, not asserted:**
+
+| Check | Result |
+|---|---|
+| ESLint, `tsc --noEmit`, Prettier | clean |
+| Vitest | **281/281** (52 new terminal + 229 earlier) |
+| `next build` | 45 pages; `/terminal` fully static |
+| Keyboard-trap rules | all five cases, driven in a browser (table above) |
+| History | ↑ walks back, ↑↑ further, ↓ forward — correct entries |
+| `neofetch` | ASCII art + 11 facts, every figure from the snapshot |
+| Line wrapping in `neofetch` | **0 of 18 lines wrap** — the art stays aligned |
+| `cd projects` | returns a navigate effect and actually routes |
+| `projects` | 6 real links to real slugs |
+| Unknown command | "command not found" + nearest match; no suggestion when nothing is close |
+| Ctrl+L | clears the scrollback |
+| Empty snapshot | every command runs without throwing |
+| `role="log"`, `tabIndex=0`, labelled input | present |
+| Horizontal overflow | 0px |
+
+**Bugs found and fixed during this phase:**
+
+| Bug | Why it mattered |
+|---|---|
+| `neofetch` output wrapped and broke the art | "Full Stack Developer (React / Python / LLM) @ Citi Fuel (Staff Atlantic LLC)" is 76 characters; it wrapped and pushed every subsequent art row across. Split into `role` and `company`, each truncated to a column — the aligned block is the entire visual idea |
+| The landing preview still advertised the terminal as "arriving in a later phase" | It had arrived |
+
+**Note:** the terminal needs JavaScript to be interactive, and a `<noscript>` says
+so rather than presenting an input that silently swallows what is typed into it.
+The banner and chrome still server-render, so the page has content for a crawler.
 
 ---
 
