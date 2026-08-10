@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { getPosts, getProjects } from "@/lib/api/queries";
+import { toolSlugs } from "@/features/playground/registry";
 import { siteUrl } from "@/lib/env";
 
 /**
@@ -102,6 +103,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: newestUpdate(posts),
     },
     {
+      url: `${siteUrl}/playground`,
+      changeFrequency: "monthly",
+      priority: 0.7,
+    },
+    {
       // Daily, because its content is read live from GitHub rather than from our own
       // database — it genuinely does change without a deploy.
       url: `${siteUrl}/opensource`,
@@ -134,7 +140,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: post.featured ? 0.8 : 0.7,
   }));
 
-  return [...staticRoutes, ...projectRoutes, ...postRoutes];
+  /**
+   * The playground tools.
+   *
+   * No lastModified: these change when their code changes, which the registry
+   * does not record, and inventing a date would be the fabricated lastmod this
+   * file exists to avoid. Each is a real page with its own title and description
+   * rather than a tab on one route, which is why they are worth listing at all.
+   */
+  const toolRoutes: MetadataRoute.Sitemap = toolSlugs.map((slug) => ({
+    url: `${siteUrl}/playground/${slug}`,
+    changeFrequency: "yearly" as const,
+    priority: 0.6,
+  }));
+
+  return [...staticRoutes, ...projectRoutes, ...postRoutes, ...toolRoutes];
 }
 
 /** The most recent `updated_at` across the set, or undefined when the set is empty. */

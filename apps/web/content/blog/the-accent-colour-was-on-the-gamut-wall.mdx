@@ -1,9 +1,9 @@
 ---
 title: The accent colour was already at maximum saturation
 excerpt: >-
-  #006295 measures 2.98:1 against this site's background — it fails the 4.5:1
-  text minimum and the 3.0:1 floor for anything else. You cannot saturate your
-  way out of that, because the colour is already sitting on the edge of sRGB.
+  #006295 measures 3.08:1 on the page background and 2.82:1 on a card — so it
+  fails as text on both, and passes the non-text floor on one of them. You cannot
+  saturate your way out of it, because the colour is already at the edge of sRGB.
 publishedAt: 2026-08-02
 category: design
 tags: [Design Systems, Accessibility, OKLCH, CSS]
@@ -40,11 +40,13 @@ Against this site's dark palette:
 
 | Pair | Ratio | Verdict |
 | --- | --- | --- |
-| `#006295` as text on the page background | **2.98:1** | fails 4.5:1 for text, and the 3.0:1 non-text floor |
-| `#006295` as text on a card surface | 2.82:1 | fails everything |
+| `#006295` as text on the page background | **3.08:1** | fails 4.5:1 for text; scrapes past the 3:1 non-text floor |
+| `#006295` as text on a card surface | 2.82:1 | fails both |
 | **white text on a `#006295` fill** | **6.60:1** | passes AA comfortably |
 
-Look at that last row. The colour is perfectly good — as a **background**, with white on top.
+The first two rows disagree, and that is the finding. Against the page the colour clears the 3:1 minimum for non-text; against a card, a few lightness steps up, it does not. A focus ring in this colour would be conformant in one place and a violation in the next — and no component can reasonably be expected to know which surface it landed on.
+
+Now look at the last row. The colour is perfectly good — as a **background**, with white on top.
 
 Which, if you go and look, is exactly how Vercel and Linear use their brand colours on dark. The saturated brand hue is a fill: buttons, badges, chart series. It is almost never the text colour. That is not a stylistic convention. It is what the arithmetic permits.
 
@@ -92,3 +94,18 @@ it("brand-fg on background meets AAA", () => {
 Twenty-one assertions. It caught three genuine failures on the day it was written — including the placeholder value above, which looked entirely fine to the eye.
 
 That is the argument for testing colour: it looked fine. Contrast failures are not usually ugly. They are subtle, they affect people who are not in the room, and the only reliable way to catch them is arithmetic that runs on every commit.
+
+---
+
+<Callout type="note" title="Corrected, 10 August 2026">
+This post originally gave the first ratio as 2.98:1 and said it failed the 3:1
+non-text floor. It does not — the real figure is 3.08:1, which scrapes past.
+
+The error was caught by building the [colour converter](/playground/color-converter)
+in the playground: its test suite checks the conversions against culori, and
+pinning the brand colour's measurements as a regression test is what surfaced the
+discrepancy. `theme.css` had 3.00, the docs had 2.98, and neither was right.
+
+Which is a small demonstration of the argument at the end of this post. The
+numbers looked fine.
+</Callout>

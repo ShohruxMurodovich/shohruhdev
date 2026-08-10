@@ -54,9 +54,20 @@ Measured against the dark background:
 
 | Pair | Ratio | |
 |---|---|---|
-| `#006295` as text on bg | **2.98:1** | ✗ fails 4.5:1 (text) *and* 3:1 (non-text, SC 1.4.11) |
+| `#006295` as text on bg | **3.08:1** | ✗ fails 4.5:1 (text); scrapes past 3:1 (non-text, SC 1.4.11) |
 | `#006295` on card | 2.82:1 | ✗ fails both |
 | **white on `#006295` fill** | **6.60:1** | ✓ AA |
+
+The disagreement between the first two rows is the finding. The colour sits so
+close to the 3:1 line that whether it passes depends on which surface it is on —
+a focus ring in it would be legal on the page and illegal on a card, which is not
+a distinction any component can be trusted to make.
+
+> These figures read 2.98 and "fails both" until Phase 4, when the playground's
+> colour tool was built and its tests — which check the conversions against
+> culori — measured them properly. `theme.css` had 3.00; the real value is 3.08.
+> The conclusion was unaffected, but a doc that states a ratio should state the
+> right one.
 
 ### The fix: three accent roles
 

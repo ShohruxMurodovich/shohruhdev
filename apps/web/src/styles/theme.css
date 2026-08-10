@@ -11,12 +11,21 @@
 
    Measured contrast against the real tokens (--background #030609, --card #0f1318):
 
-     #006295 as text on bg .......... 3.00:1   ✗ fails 4.5:1 for text
-     #006295 on card ................ 2.80:1   ✗ fails even the 3:1 non-text floor
+     #006295 as text on bg .......... 3.08:1   ✗ fails 4.5:1 for text
+     #006295 on card ................ 2.82:1   ✗ fails even the 3:1 non-text floor
      white on #006295 fill .......... 6.60:1   ✓ AA
 
-   3.00:1 scrapes the non-text floor and is nowhere near legible as text. So the
-   accent is split into THREE ROLES, each with a job:
+   Note the disagreement between the first two rows, which is the real finding:
+   against the page background the colour scrapes PAST the 3:1 non-text floor, and
+   against a card it does not. A focus ring in this colour would be legal on one
+   surface and illegal on the next — not a distinction any component can be
+   trusted to make. And neither figure is anywhere near legible as text.
+
+   (These read 3.00 and 2.80 until Phase 4, when the playground's colour tool was
+   built and its test suite — which checks this maths against culori — measured
+   them properly. The conclusion did not change; the numbers did.)
+
+   So the accent is split into THREE ROLES, each with a job:
 
      --brand      fill only, white ink on top      → 6.60:1
      --brand-fg   accent text, icons, links        → 7.45:1 bg / 6.84:1 card

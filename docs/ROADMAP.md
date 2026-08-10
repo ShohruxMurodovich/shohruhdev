@@ -187,11 +187,71 @@ asserts the module exports nothing that accepts MDX as a string.
 
 ---
 
-## Phase 4 — Playground ⬜
+## Phase 4 — Playground ✅
 
-13 tools behind a lazy registry: JSON formatter, JWT decoder, Base64, UUID, regex tester, Markdown preview, cron parser, SQL formatter, color generator, password generator, hash generator, timestamp converter, QR generator.
+- ✅ Registry/loader split — metadata and implementations in different modules
+- ✅ 13 tools, each `logic.ts` (pure, tested) + `ui.tsx` (a shell over it)
+- ✅ Every tool in its own chunk, loaded `ssr: false`
+- ✅ Regex tester in a Worker with a 250 ms `terminate()` watchdog
+- ✅ **The privacy claim enforced by a test**, not just written on the page
+- ✅ 13 real pages with their own titles, descriptions and sitemap entries
 
-All client-side, enforced. Regex tester runs in a Worker with a kill-switch watchdog.
+### Client-only, enforced
+
+`/playground` tells visitors nothing they type is transmitted. Every tool site says
+that; some are lying. So `tests/playground-client-only.test.ts` reads the sources
+and fails the build if any tool gains `fetch`, `XMLHttpRequest`, `WebSocket`,
+`EventSource`, `sendBeacon`, `RTCPeerConnection`, `next/headers`, `next/cache`,
+`server-only` or `"use server"` — and asserts `ssr: false` for all thirteen.
+
+A source scan cannot prove the absence of exfiltration in general. It can make the
+realistic mistake impossible: somebody adding a `fetch` for a lookup and not
+thinking about the promise on the index page.
+
+The JWT decoder gets its own assertions — no identifier resembling a key, exactly
+one editable field, no crypto library imported. A JWT debugger with a secret box
+trains people to paste production signing keys into a web page.
+
+**Verified, not asserted:**
+
+| Check | Result |
+|---|---|
+| ESLint, `tsc --noEmit`, Prettier | clean |
+| Vitest | **229/229** (76 playground logic + 42 client-only + 39 colour + 72 earlier) |
+| `next build` | 44 pages; all 13 tools prerendered |
+| Chunk isolation | each tool in its own chunk, 10–21 KB; **no chunk holds two tools** |
+| The QR encoder | present in exactly one chunk — `/playground/uuid` does not ship it |
+| Worker kill-switch | `(a+)+$` vs 30 non-matching chars → "Terminated after 250 ms", main thread still responsive (the measuring script kept running) |
+| Normal regex run | named groups, positions, `0 ms in the Worker`, budget shown |
+| Colour maths | every conversion checked against culori across 12 sample colours |
+| QR output | version 2, 25×25 modules, one `<path>` with 168 merged runs, `crispEdges`, `role="img"` |
+| Every route | 13 tools + index → 200, unknown tool → 404, 13 sitemap entries |
+| Horizontal overflow @375px | 0px |
+| Target sizes | checkbox inputs are 16px but sit inside 24×95px clickable labels — WCAG 2.5.8 measures the target |
+
+**Bugs found and fixed during this phase:**
+
+| Bug | Why it mattered |
+|---|---|
+| **The regex Worker was never sent the request** | `postMessage` was missing — the tool would have shown "Running…" forever. Caught by ESLint's unused-parameter rule, not by anything I wrote |
+| **`#006295` on the background is 3.08:1, not 2.98:1** | Wrong in ARCHITECTURE.md and in a published blog post; `theme.css` had 3.00. 2.98 fails the 3:1 non-text floor and 3.08 scrapes past it, so the claim "fails even the non-text minimum" was true of the card and had been generalised to both. Found by pinning the measurements as a regression test |
+| The QR preview rendered inverted | `currentColor` on a dark theme gives light-on-dark, which is out of spec. Most scanners cope; "most" is doing a lot of work for something whose purpose is being pointed at by an arbitrary phone |
+| JSON parse errors pointed at line 1 | V8 ≥11.4 replaced the character offset with a quoted excerpt for several error kinds, so the position regex found nothing and the caret landed confidently in the wrong place |
+| `*/n` inside a docblock | The step syntax closes a block comment; the parser read the rest of the file as code |
+| `hashBytes` typed as a bare `Uint8Array` | TypeScript 5.7+ makes the backing buffer a type parameter, and `crypto.subtle.digest` rejects a SharedArrayBuffer view — hashing memory another thread can mutate has no defined result |
+| The sample JWT was expired | `exp` was 2025-08-11, so the example opened showing a red "Expired" banner |
+| setState-in-effect in three tools | The Phase 2 rule again. Replaced with lazy initialisers plus React's render-time adjustment pattern, which avoids the wasted commit and the empty first frame |
+
+**Notes:**
+
+- `sql-formatter` (the package) is 3 MB unpacked because it carries a grammar per
+  dialect. The formatter here is hand-written: ~250 lines, and the tokeniser keeps
+  string literals, dollar-quoted bodies and nested block comments intact.
+- The colour conversions are hand-written for the same reason — culori stays a
+  devDependency and the tests check every function against it, which is stronger
+  evidence than shipping it would have been.
+- `uqr` (77 KB, zero-dependency) does the QR encoding. A hand-rolled encoder that
+  is subtly wrong produces a square that looks right and fails at the till.
 
 ---
 
