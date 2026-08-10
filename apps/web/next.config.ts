@@ -9,6 +9,38 @@ const nextConfig: NextConfig = {
   output: "standalone",
 
   /**
+   * Cache Components — stable in Next 16.0, not experimental.
+   *
+   * This is the current caching model and it replaces the route-segment configs
+   * (`revalidate`, `dynamic`, `fetchCache`) entirely. Three things it buys here:
+   *
+   * 1. Partial Prerendering by default. The header, footer and page chrome become a
+   *    static shell served immediately, while anything genuinely per-request streams
+   *    in. There is no `experimental.ppr` flag any more — this is it.
+   * 2. `use cache` + `cacheTag` + `cacheLife` are per-function rather than
+   *    per-route, so the project list and the GitHub heatmap can have different
+   *    lifetimes on the same page. Route-level `revalidate` forced one number for
+   *    everything a route touched.
+   * 3. Uncached data outside a `<Suspense>` boundary becomes a BUILD ERROR rather
+   *    than a silently dynamic route. That is the real win: "why is this page not
+   *    static?" stops being an investigation.
+   *
+   * Two behaviour changes it brings, both handled:
+   * - `generateStaticParams` must return at least one param; an empty array now
+   *   errors with `empty-generate-static-params`.
+   * - Routes are preserved with React `<Activity>` in hidden mode instead of being
+   *   unmounted, so component state survives navigation. The mobile nav closes on
+   *   pathname change for exactly this reason — it would otherwise reappear open.
+   */
+  cacheComponents: true,
+
+  /**
+   * Statically typed hrefs. `<Link href="/projcts">` becomes a type error instead
+   * of a 404 discovered by a visitor.
+   */
+  typedRoutes: true,
+
+  /**
    * The monorepo root, so file tracing follows symlinks into the pnpm store
    * correctly. Without it, tracing starts at apps/web and misses hoisted
    * dependencies, producing a standalone bundle that fails at runtime with

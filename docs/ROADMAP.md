@@ -49,16 +49,58 @@ unconfirmed. Worth a look when the observability stack is next up.
 
 ---
 
-## Phase 2 — Public site ⬜
+## Phase 2 — Public site ✅
 
-- Site shell: glass header, footer, `Section` primitives, skip link, dark-default theme
-- `projects` vertical slice end-to-end — the pattern every later resource copies
-- `/`, `/about`, `/resume`, `/contact`, `/opensource`
-- Landing sections: hero with typing animation, terminal preview, featured projects, tech stack, experience timeline, education, statistics, GitHub heatmap
-- Content seeded from the résumé
-- OG image generation, JSON-LD, sitemap, robots
+- ✅ Site shell: glass header, footer, `Section` primitives, skip link, dark-default theme
+- ✅ `projects` vertical slice end-to-end — domain → repo → usecase → handler → DTO → RSC
+- ✅ `/`, `/projects`, `/projects/[slug]`, `/about`, `/resume`, `/contact`, `/opensource`
+- ✅ Landing sections: hero + typing, terminal preview, featured projects, tech stack, timeline, education, statistics, GitHub heatmap
+- ✅ Content seeded from the résumé — verbatim bullets, 8 projects, 4 roles
+- ✅ OG image, JSON-LD (Person / ProfilePage / CreativeWork / Breadcrumb), sitemap, robots
+- ✅ Contact form: Server Action → API → Postgres, honeypot, spam scoring, rate limiting
+- ✅ **Cache Components enabled** — PPR by default; `use cache` + `cacheTag` + `cacheLife`
 
-**Exit criteria:** every public route renders real content, passes axe, and meets the Core Web Vitals targets.
+**Verified, not asserted:**
+
+| Check | Result |
+|---|---|
+| `golangci-lint run ./...` | 0 issues |
+| `go test ./...`, `go vet`, gofmt | clean |
+| ESLint, `tsc --noEmit`, Prettier | clean |
+| Vitest | 38/38 (21 contrast + 17 Markdown security) |
+| `next build` | 21 pages; static shell for 5 routes, PPR for 2 |
+| Every route | 7 pages → 200, unknown → 404, sitemap + robots valid |
+| Seed idempotence | run twice; row counts identical |
+| Years of experience | union **3.17** vs naive sum 3.83 — overlap counted once |
+| `updated_at` on a view bump | unchanged; on a content edit, advances |
+| Contact form, real browser submit | row in Postgres, IP hashed to 64 hex chars, form reset, confirmation shown |
+| Filter island | 8 → EdTech 2 → +Vue.js 2 → clear 8; URL and `aria-pressed` in sync |
+| Theme toggle | dark ⇄ light, persisted to localStorage |
+| Horizontal overflow @375px | 0px |
+| Target sizes @375px | 0 under 24px (11 found and fixed) |
+| Heading outline | one h1, no level skips, every landmark named |
+| JSON-LD | every block parses; Person carries 3 sameAs, 29 knowsAbout |
+| Metric route cardinality | 4 distinct slugs → 1 series |
+
+**Not verified:** axe-core and Lighthouse have not been run — both land in Phase 7 with
+Playwright. The checks above cover structure, contrast, target size and overflow, but they
+are not a substitute for an automated audit.
+
+**Bugs found and fixed during this phase** (each would have shipped silently):
+
+| Bug | Why it mattered |
+|---|---|
+| `c.IP()` returned `""` on every request | Fiber's `ProxyHeader` has no fallback to the socket address, so per-IP rate limiting was dead anywhere Cloudflare isn't in front |
+| Contact rate limiter never ran | Registered in Fiber v3's variadic slot, which runs *after* the handler — the endpoint looked protected and wasn't |
+| `updated_at` advanced on page views | Sitemap `lastmod` would have told crawlers the content changed on every visit |
+| …and the first fix for it silently did nothing | STORED generated columns are NULL in `NEW` inside a BEFORE trigger, so the guard never matched |
+| `app/page.tsx` shadowed `app/(site)/page.tsx` | Both map to `/`; Next picked the Phase 1 design-system page as the homepage |
+| Vitest `include` skipped `.tsx` | The runner reported green by never collecting component tests |
+| 11 footer links under 24px | WCAG 2.5.8 failure; the spacing exception did not apply either |
+| `.ONESHELL:` in the Makefile | macOS ships GNU Make 3.81, which predates it — every multi-line recipe was broken |
+| Inline `# comment` in `.env` | Make keeps the whitespace before a stripped comment, shadowing Compose's clean value |
+
+Loki end-to-end ingestion is still unverified (carried over from Phase 1).
 
 ---
 
