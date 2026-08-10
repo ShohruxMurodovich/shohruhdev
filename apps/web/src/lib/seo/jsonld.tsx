@@ -1,5 +1,5 @@
 import { siteUrl } from "@/lib/env";
-import type { Experience, Profile, ProjectDetail } from "@/lib/schemas";
+import type { Experience, PostDetail, Profile, ProjectDetail } from "@/lib/schemas";
 
 /**
  * JSON-LD structured data.
@@ -109,6 +109,44 @@ export function projectJsonLd(project: ProjectDetail) {
     about: project.category
       ? { "@type": "Thing", name: project.category.name }
       : undefined,
+  };
+}
+
+/**
+ * A blog post as a BlogPosting.
+ *
+ * BlogPosting rather than the broader Article, because it is the type Google's
+ * article structured-data documentation names for exactly this and it inherits
+ * everything Article defines.
+ *
+ * `wordCount` is deliberately absent. It would have to be recomputed here from a
+ * body this function does not have — the file-sourced posts do not carry one — and
+ * an estimate presented as a count is worse than no field.
+ */
+export function articleJsonLd(post: PostDetail) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    "@id": `${siteUrl}/blog/${post.slug}#post`,
+    headline: post.title,
+    description: post.meta_description,
+    url: `${siteUrl}/blog/${post.slug}`,
+    datePublished: post.published_at,
+    dateModified: post.updated_at,
+    author: { "@id": `${siteUrl}/#person` },
+    // Same entity as the author on a personal site. Stated anyway, because Google
+    // treats a missing publisher on a BlogPosting as an eligibility warning.
+    publisher: { "@id": `${siteUrl}/#person` },
+    // Tells a crawler which URL is canonical for this content, which matters once
+    // the same article is reachable through a tag or category filter.
+    mainEntityOfPage: { "@type": "WebPage", "@id": `${siteUrl}/blog/${post.slug}` },
+    keywords: post.tags.map((tag) => tag.name).join(", "),
+    // The generated OG image, which every post has — so this is never undefined.
+    image: `${siteUrl}/blog/${post.slug}/opengraph-image`,
+    articleSection: post.category?.name,
+    timeRequired: `PT${post.reading_minutes}M`,
+    commentCount: post.comment_count,
+    inLanguage: "en",
   };
 }
 

@@ -1,0 +1,136 @@
+---
+title: A STORED generated column is NULL inside a BEFORE trigger
+excerpt: >-
+  A trigger meant to stop page views from touching updated_at compared the old
+  row to the new one and found them different every time. The culprit was a
+  tsvector column that had not been computed yet — and would not be until after
+  the trigger returned.
+publishedAt: 2026-08-06
+category: databases
+tags: [PostgreSQL, Triggers, SQL, Debugging]
+metaDescription: >-
+  Why Postgres reports a difference between OLD and NEW for a generated column
+  inside a BEFORE ROW trigger, and how to write an updated_at guard that
+  survives it.
+---
+
+Every content table on this site has an `updated_at` column maintained by a trigger. Every content table also has a view counter, bumped on each page load.
+
+Those two facts fight each other. A page view is not a content change, but it is an `UPDATE`, so the naive trigger advances `updated_at` — and `updated_at` is what the sitemap reports as `lastmod`. Left alone, this site would tell Google that every article had been rewritten each time somebody read it.
+
+The fix is a guard: skip the timestamp when the only thing that changed is a counter.
+
+```sql
+CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger AS $$
+DECLARE
+    old_content jsonb;
+    new_content jsonb;
+BEGIN
+    old_content := to_jsonb(OLD) - 'view_count' - 'comment_count' - 'updated_at';
+    new_content := to_jsonb(NEW) - 'view_count' - 'comment_count' - 'updated_at';
+
+    IF old_content = new_content THEN
+        NEW.updated_at := OLD.updated_at;   -- carry it forward
+    ELSE
+        NEW.updated_at := now();
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+```
+
+Strip the counters and the timestamp itself from both rows, compare what remains. Clean, general, works on every table.
+
+It did not work at all. `updated_at` kept advancing on view bumps.
+
+## Instrumenting rather than guessing
+
+The temptation is to start trying things: maybe `to_jsonb` orders keys differently, maybe the subtraction operator does not do what I think, maybe the trigger is firing twice.
+
+Guessing is slow. Ask the trigger instead:
+
+```sql
+CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger AS $$
+DECLARE
+    old_content jsonb;
+    new_content jsonb;
+    k text;
+BEGIN
+    old_content := to_jsonb(OLD) - 'view_count' - 'comment_count' - 'updated_at';
+    new_content := to_jsonb(NEW) - 'view_count' - 'comment_count' - 'updated_at';
+
+    IF old_content <> new_content THEN
+        FOR k IN SELECT jsonb_object_keys(old_content) LOOP
+            IF old_content -> k IS DISTINCT FROM new_content -> k THEN
+                RAISE NOTICE 'DIFFERS: % | old=% | new=%',
+                    k, old_content -> k, new_content -> k;
+            END IF;
+        END LOOP;
+    END IF;
+    ...
+```
+
+One `UPDATE projects SET view_count = view_count + 1`, and the answer:
+
+```text
+NOTICE:  DIFFERS: search_vector | old="'billing':4 'crm':1 ..." | new=<NULL>
+```
+
+Not a counter. Not a timestamp. The full-text search column, present in `OLD` and null in `NEW`.
+
+## Why
+
+`search_vector` is a generated column:
+
+```sql
+search_vector tsvector GENERATED ALWAYS AS (
+    setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
+    setweight(to_tsvector('english', coalesce(summary, '')), 'B')
+) STORED
+```
+
+And [the Postgres documentation on generated columns](https://www.postgresql.org/docs/current/ddl-generated-columns.html) says it plainly: a `BEFORE` trigger runs *before* generated columns are computed, so their values in `NEW` are not yet available.
+
+The ordering makes sense once stated. A generated column is derived from the other columns in the row. A `BEFORE` trigger is allowed to modify those columns. Computing the generated value first would mean computing it from data the trigger is about to change.
+
+So inside a `BEFORE ROW` trigger, every `STORED` generated column reads as `NULL` in `NEW` — always, on every update, whether or not its inputs changed.
+
+Which makes `to_jsonb(OLD) = to_jsonb(NEW)` **permanently false** on any table that has one. The guard could never have matched.
+
+## The fix
+
+Exclude generated columns from the comparison as well:
+
+```sql
+old_content := to_jsonb(OLD)
+    - 'view_count' - 'comment_count' - 'updated_at' - 'search_vector';
+new_content := to_jsonb(NEW)
+    - 'view_count' - 'comment_count' - 'updated_at' - 'search_vector';
+```
+
+Dropping `search_vector` loses nothing, because it is a pure function of `title`, `summary` and `body`. If any of those changed, the comparison already differs. A generated column cannot carry information its inputs do not.
+
+## Proving it
+
+Two updates, and the timestamp has to behave differently for each:
+
+```sql
+-- 1. counter only — updated_at must NOT move
+SELECT updated_at FROM projects WHERE slug = 'proctoring-uz';   -- t0
+UPDATE projects SET view_count = view_count + 1 WHERE slug = 'proctoring-uz';
+SELECT updated_at FROM projects WHERE slug = 'proctoring-uz';   -- must equal t0
+
+-- 2. real content edit — updated_at MUST move
+UPDATE projects SET summary = summary || ' ' WHERE slug = 'proctoring-uz';
+SELECT updated_at FROM projects WHERE slug = 'proctoring-uz';   -- must be > t0
+```
+
+Both directions, because a guard that never fires and a guard that always fires are equally wrong, and only checking one of them tells you nothing.
+
+## The part worth keeping
+
+The first fix was written, applied, and believed. It shipped in a migration. It was wrong, and it was wrong in a way that produced no error — the trigger ran, the function returned, the update succeeded. The only symptom was a timestamp changing when it should not have.
+
+Ten lines of `RAISE NOTICE` named the column in one run.
+
+Instrumentation is not the last resort when debugging opaque behaviour. It is the fastest first move, because the database already knows the answer and will tell you if you ask.

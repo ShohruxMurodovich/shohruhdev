@@ -24,6 +24,12 @@ const (
 	ResourceSettings = "settings"
 	ResourceGitHub   = "github"
 	ResourceStats    = "stats"
+	ResourceBlog     = "blog"
+	// ResourceComments is separate from ResourceBlog even though a comment count
+	// appears on a post. Approving a comment would otherwise invalidate every
+	// cached listing, every filter combination and every article body — the entire
+	// blog cache — to update one number.
+	ResourceComments = "comments"
 )
 
 // Default TTLs. These are the backstop, not the invalidation mechanism: content

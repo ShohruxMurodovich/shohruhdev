@@ -7,6 +7,18 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
+      /**
+       * `server-only` throws on import outside a React Server Component, which is
+       * exactly its job — it is how a stray client import of the content pipeline
+       * becomes a build error rather than a 3 MB browser bundle.
+       *
+       * Vitest is neither a server nor a client, so it resolves the throwing
+       * entry point and the content tests cannot import the module under test.
+       * Aliasing it to an empty module is the standard escape hatch and does not
+       * weaken the guarantee: the real check happens in `next build`, which
+       * resolves the `react-server` condition properly.
+       */
+      "server-only": fileURLToPath(new URL("./tests/stubs/empty.ts", import.meta.url)),
     },
   },
   test: {
@@ -23,6 +35,20 @@ export default defineConfig({
      * rather than inferred from a glob in a config somewhere else.
      */
     environment: "node",
+    /**
+     * The public env vars lib/env.ts validates at import time.
+     *
+     * Supplied here rather than loosening the schema. That validation is
+     * deliberately strict — a missing NEXT_PUBLIC_API_URL should fail the build
+     * rather than produce a site that fetches from `undefined/api/v1` — and a
+     * test run is a legitimate context that has no .env loaded. Fixed values keep
+     * the external-link assertions deterministic regardless of the developer's
+     * local configuration.
+     */
+    env: {
+      NEXT_PUBLIC_SITE_URL: "https://shohruhdev.uz",
+      NEXT_PUBLIC_API_URL: "http://localhost:8080/api/v1",
+    },
     /**
      * `.tsx` as well as `.ts` under tests/.
      *

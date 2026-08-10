@@ -8,9 +8,11 @@ import { Timeline } from "@/features/home/timeline";
 import { Education } from "@/features/home/education";
 import { TerminalPreview } from "@/features/home/terminal-preview";
 import { GitHubHeatmap } from "@/features/home/github-heatmap";
+import { LatestWriting } from "@/features/home/latest-writing";
 import {
   getFeaturedProjects,
   getGitHubActivity,
+  getLatestPosts,
   getProfile,
   getStats,
 } from "@/lib/api/queries";
@@ -57,6 +59,10 @@ export default function HomePage() {
         <EducationSection />
       </Suspense>
 
+      <Suspense fallback={<SectionSkeleton height={420} />}>
+        <WritingSection />
+      </Suspense>
+
       <Suspense fallback={<SectionSkeleton height={320} />}>
         <TerminalSection />
       </Suspense>
@@ -100,6 +106,11 @@ async function StatsSection() {
 async function FeaturedSection() {
   const projects = await getFeaturedProjects(4);
   return <FeaturedProjects projects={projects} />;
+}
+
+async function WritingSection() {
+  const posts = await getLatestPosts(3);
+  return <LatestWriting posts={posts} />;
 }
 
 async function StackSection() {

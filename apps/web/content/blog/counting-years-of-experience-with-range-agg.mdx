@@ -1,0 +1,93 @@
+---
+title: Summing job durations gives you the wrong number
+excerpt: >-
+  Add up four employment periods and this site claims 3.83 years of experience.
+  The résumé says 3+. Neither is a typo — two of the roles overlapped, and SUM
+  counts that time twice.
+publishedAt: 2026-08-08
+category: databases
+tags: [PostgreSQL, SQL, Data Modelling]
+metaDescription: >-
+  Overlapping employment periods make SUM(end - start) overstate total
+  experience. Postgres range_agg merges the intervals first, so concurrent roles
+  are counted once.
+---
+
+The landing page has a counter that reads "years of experience". The obvious query:
+
+```sql
+SELECT SUM(EXTRACT(EPOCH FROM (COALESCE(ended_at, now()) - started_at))) / 31557600.0
+FROM experiences;
+```
+
+Sum each role's duration, divide by the length of a year. It returns **3.83**.
+
+The résumé says "3+ years". So either the résumé is understating, or the query is overstating.
+
+The query is overstating. Look at the dates:
+
+| Period | Company | Role |
+| --- | --- | --- |
+| Mar 2026 – present | Citi Fuel | Full Stack Developer |
+| Oct 2025 – Mar 2026 | BM-Agency | Engineering Team Lead *(part-time)* |
+| Feb 2024 – Mar 2026 | REALSOFT | Full Stack Developer |
+| Jun 2023 – May 2024 | Progress Solution Technologies | Frontend Developer |
+
+Two overlaps. BM-Agency ran concurrently with REALSOFT — it was part-time, alongside the other role. And REALSOFT began three months before the Progress Solution position ended.
+
+`SUM` has no idea. It adds five months of BM-Agency to five months of REALSOFT that are the *same five months*, and reports ten.
+
+## What the number should mean
+
+"Years of experience" means calendar time spent working, not the total of every contract signed. If it meant the latter, anyone holding two jobs for a year would claim two years — and would be laughed out of the interview for it.
+
+So the calculation is the **union of the intervals**, not the sum of their lengths. Merge the overlapping periods into a set of disjoint ones, then measure those.
+
+## range_agg
+
+Postgres 14 added [`range_agg`](https://www.postgresql.org/docs/current/functions-aggregate.html), which does exactly this merge as an aggregate. It takes ranges and returns a *multirange* — a set of non-overlapping intervals covering the same points.
+
+```sql
+SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (upper(r) - lower(r)))), 0) / 31557600.0
+FROM (
+    SELECT unnest(
+        range_agg(tstzrange(started_at, COALESCE(ended_at, now()), '[)'))
+    ) AS r
+    FROM experiences
+) merged;
+```
+
+Reading it inside out:
+
+1. `tstzrange(started_at, COALESCE(ended_at, now()), '[)')` turns each row into a time range. `COALESCE` treats a current role as running to now.
+2. `range_agg(...)` collapses every overlap. The concurrent months become one interval, not two.
+3. `unnest(...)` expands the multirange back into rows, one per disjoint interval.
+4. The outer `SUM` measures those — and now the summing is safe, because the inputs no longer overlap.
+
+Result: **3.17**.
+
+Which is the number the résumé's "3+" describes.
+
+## The bounds notation matters
+
+`'[)'` is inclusive of the lower bound and exclusive of the upper. It is not decoration.
+
+With `'[]'` — inclusive on both ends — two adjacent-but-not-overlapping periods, one ending on 31 March and the next starting on 1 April, would share a boundary instant. Every job change would add a fraction of a second. Individually meaningless, but it also changes whether `range_agg` treats two touching ranges as one merged interval or two separate ones, which is a semantic difference dressed up as rounding.
+
+Half-open is the correct convention for time intervals for the same reason it is correct for array slices: adjacent ranges tile without gaps and without overlap.
+
+## 31557600
+
+The divisor is 365.25 days in seconds — the Julian year, which is what "a year" means when you are averaging over leap years rather than counting a specific one.
+
+Using `365` drifts by about a day every four years. On a three-year span the difference is roughly 0.002 years, so it does not move a figure displayed to one decimal place. It is written as 365.25 anyway, because the next person to read the query should not have to work out whether the approximation was considered or accidental.
+
+## Derived, never stored
+
+The last decision matters more than the arithmetic: this figure is computed on read, not stored in a column.
+
+A stored `years_experience` is correct on the day it is written and wrong every day after. It goes stale silently — no error, no failing test, just a number that quietly understates as time passes, until somebody notices the site has claimed "3.1 years" for eighteen months.
+
+Deriving it from the employment rows makes staleness structurally impossible. The counter cannot disagree with the timeline below it, because it is the same data.
+
+The cost is one aggregate query per cache fill, over a table with four rows.

@@ -15,6 +15,7 @@ import (
 // Runner applies the seed data.
 type Runner struct {
 	projects *postgres.ProjectRepo
+	posts    *postgres.BlogRepo
 	profile  *postgres.ProfileRepo
 	taxonomy *postgres.TaxonomyRepo
 	settings *postgres.SettingsRepo
@@ -24,6 +25,7 @@ type Runner struct {
 // NewRunner constructs the seeder.
 func NewRunner(
 	projects *postgres.ProjectRepo,
+	posts *postgres.BlogRepo,
 	profile *postgres.ProfileRepo,
 	taxonomy *postgres.TaxonomyRepo,
 	settings *postgres.SettingsRepo,
@@ -31,6 +33,7 @@ func NewRunner(
 ) *Runner {
 	return &Runner{
 		projects: projects,
+		posts:    posts,
 		profile:  profile,
 		taxonomy: taxonomy,
 		settings: settings,
@@ -49,6 +52,7 @@ type Result struct {
 	SocialLinks int
 	Timeline    int
 	Projects    int
+	Posts       int
 	Settings    int
 }
 
@@ -95,6 +99,9 @@ func (r *Runner) Run(ctx context.Context) (*Result, error) {
 	if res.Projects, err = r.seedProjects(ctx, categoryIDs); err != nil {
 		return nil, fmt.Errorf("seed projects: %w", err)
 	}
+	if res.Posts, err = r.seedPosts(ctx, categoryIDs); err != nil {
+		return nil, fmt.Errorf("seed posts: %w", err)
+	}
 	if res.Settings, err = r.seedSettings(ctx); err != nil {
 		return nil, fmt.Errorf("seed settings: %w", err)
 	}
@@ -120,11 +127,19 @@ func (r *Runner) seedCategories(ctx context.Context) (map[string]uuid.UUID, erro
 		// the row already existed with a different ID, and ON CONFLICT DO UPDATE
 		// leaves the original in place. Using the generated one would attach every
 		// project to a category that is not there.
-		existing, err := r.taxonomy.CategoryBySlug(ctx, domain.CategoryProject, category.Slug)
+		//
+		// Looked up by the entry's OWN kind, not a hardcoded one. Uniqueness is on
+		// (kind, slug), so a blog category read back as a project category returns
+		// not-found — which is what happened the moment blog categories were added
+		// to a lookup that assumed every category was a project's.
+		existing, err := r.taxonomy.CategoryBySlug(ctx, category.Kind, category.Slug)
 		if err != nil {
 			return nil, err
 		}
-		ids[category.Slug] = existing.ID
+		// Keyed by kind AND slug for the same reason the constraint is: two
+		// categories may legitimately share a slug across kinds, and a map keyed on
+		// slug alone would silently hand a project the blog category's ID.
+		ids[string(category.Kind)+":"+category.Slug] = existing.ID
 	}
 	return ids, nil
 }
@@ -296,7 +311,7 @@ func (r *Runner) seedProjects(ctx context.Context, categoryIDs map[string]uuid.U
 	for _, ps := range Projects {
 		proj := ps.Project
 
-		id, ok := categoryIDs[ps.CategorySlug]
+		id, ok := categoryIDs[string(domain.CategoryProject)+":"+ps.CategorySlug]
 		if !ok {
 			// A hard failure, not a warning. A project pointing at a category slug
 			// that was never seeded means this file and data.go have drifted apart,
@@ -311,6 +326,48 @@ func (r *Runner) seedProjects(ctx context.Context, categoryIDs map[string]uuid.U
 		}
 	}
 	return len(Projects), nil
+}
+
+// seedPosts writes the database-authored articles.
+//
+// File-authored articles are NOT seeded here — they are indexed from
+// apps/web/content/blog by internal/blogsync, which the seed command runs after
+// this. The two paths stay separate on purpose: mixing them would mean a file's
+// content had a second source of truth in Go, and the two would drift the first
+// time somebody edited one of them.
+func (r *Runner) seedPosts(ctx context.Context, categoryIDs map[string]uuid.UUID) (int, error) {
+	for _, ps := range Posts {
+		post := ps.Post
+
+		if ps.CategorySlug != "" {
+			id, ok := categoryIDs[string(domain.CategoryBlog)+":"+ps.CategorySlug]
+			if !ok {
+				return 0, fmt.Errorf("post %q references unknown blog category %q",
+					post.Slug, ps.CategorySlug)
+			}
+			post.CategoryID = &id
+		}
+
+		// Computed rather than declared, so it cannot disagree with the body it
+		// describes after an edit.
+		post.ReadingMinutes = domain.ReadingMinutes(post.Body)
+
+		if err := r.posts.UpsertBySlug(ctx, &post); err != nil {
+			return 0, err
+		}
+
+		// After the upsert: on a re-run the surviving row keeps its original ID,
+		// and UpsertBySlug reads that back onto post.ID so the tags attach to the
+		// right article rather than to the ID generated a moment ago.
+		tagIDs, err := r.taxonomy.EnsureTags(ctx, ps.Tags)
+		if err != nil {
+			return 0, err
+		}
+		if err := r.posts.ReplaceTags(ctx, post.ID, tagIDs); err != nil {
+			return 0, err
+		}
+	}
+	return len(Posts), nil
 }
 
 func (r *Runner) seedSettings(ctx context.Context) (int, error) {

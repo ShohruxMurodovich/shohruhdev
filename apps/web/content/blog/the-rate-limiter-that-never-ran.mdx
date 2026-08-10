@@ -1,0 +1,145 @@
+---
+title: Two ways a rate limiter looks installed and does nothing
+excerpt: >-
+  One returned an empty string for every client IP. The other was registered in
+  a position that runs after the handler it was meant to protect. Both were in
+  the code, both were configured, and neither had ever limited a request.
+publishedAt: 2026-08-04
+category: security
+tags: [Go, Fiber, Security, Rate Limiting]
+featured: true
+metaDescription: >-
+  Fiber v3's ProxyHeader has no socket fallback, and its variadic handler slot
+  runs after the main handler. Two bugs that leave an endpoint unprotected while
+  looking protected.
+---
+
+The contact form on this site is the only unauthenticated write on the public surface. It sends email. It writes rows. It is the single endpoint where abuse costs something real.
+
+It had a rate limiter. The limiter was configured, registered, and visible in the router. It had never limited a single request — for two independent reasons, either of which would have been enough on its own.
+
+<Callout type="note">
+Both bugs are specific to Fiber v3 and both are behaviours the framework documents. Neither is a bug in Fiber. They are bugs in assuming v3 behaves like v2.
+</Callout>
+
+## Bug one: every client had the same IP, and it was ""
+
+The limiter keys its bucket on the client address:
+
+```go
+key := fmt.Sprintf("ratelimit:%s:%s", cfg.Name, c.IP())
+```
+
+`c.IP()` returned `""`. Every request. So every visitor on earth shared one bucket keyed on the empty string — and because the bucket was created and incremented normally, nothing looked broken. Metrics showed the limiter running. It just could not tell anyone apart.
+
+The cause is one line of Fiber configuration, added for an entirely sensible reason:
+
+```go
+app := fiber.New(fiber.Config{
+    ProxyHeader: fiber.HeaderXForwardedFor,
+})
+```
+
+Behind Nginx and Cloudflare, the socket peer is a proxy, so you want the forwarded header. That is correct.
+
+What is easy to miss is what `c.IP()` does once `ProxyHeader` is set. From Fiber v3's `req.go`:
+
+```go
+func (r *DefaultReq) IP() string {
+    if r.c.App().config.ProxyHeader != "" {
+        return r.extractIPFromHeader(r.c.App().config.ProxyHeader)
+    }
+    return r.c.fasthttp.RemoteIP().String()
+}
+```
+
+There is no fallback. If `ProxyHeader` is set and the header is absent, you get the empty string — not the socket address. And in local development, in tests, and on any request that reaches the origin directly, that header is absent.
+
+Which means the failure is invisible in exactly the environment where you would notice it, and live in production the moment anything bypasses the proxy.
+
+### The fix
+
+Unset `ProxyHeader` and resolve the address explicitly, most-trusted source first:
+
+```go
+// ClientIP resolves the caller's address with an explicit precedence chain.
+func ClientIP(c fiber.Ctx) string {
+    // Cloudflare's header. Set by the edge and stripped from client input,
+    // so it cannot be forged by the caller when Cloudflare is in front.
+    if ip := strings.TrimSpace(c.Get("CF-Connecting-IP")); ip != "" {
+        return ip
+    }
+    // X-Forwarded-For is a list; the LEFTMOST entry is the original client.
+    if xff := c.Get(fiber.HeaderXForwardedFor); xff != "" {
+        if first, _, _ := strings.Cut(xff, ","); strings.TrimSpace(first) != "" {
+            return strings.TrimSpace(first)
+        }
+    }
+    // The socket peer. Always present, which is the entire point.
+    return c.RequestCtx().RemoteIP().String()
+}
+```
+
+The last line is the part that matters. This function has no path that returns an empty string, so no caller downstream needs to remember what an empty IP means.
+
+## Bug two: the limiter ran after the handler
+
+With addresses working, the limiter still did not fire on the contact endpoint. It fired on everything else.
+
+The registration looked entirely ordinary:
+
+```go
+v1.Post("/contact", d.Contact.Submit, rateLimiter)   // ← unreachable
+```
+
+Fiber v3's `Add` is:
+
+```go
+func (app *App) Add(methods []string, path string, handler Handler, handlers ...Handler) Router {
+    // handler first, then the variadic ones
+    app.register(methods, path, nil, append([]Handler{handler}, handlers...)...)
+}
+```
+
+The first argument runs first. The variadic ones run **after** it.
+
+So `rateLimiter` was registered downstream of `Contact.Submit`. And `Submit` is a terminal handler — it writes a response and returns without calling `c.Next()`. The chain stops there. The limiter was never reached, on any request, ever.
+
+It reads like middleware. It is positioned like middleware. It is a dead handler.
+
+### The fix
+
+Limiter first, handler last:
+
+```go
+chain := []any{}
+if cfg.RateLimit.Enabled {
+    chain = append(chain, middleware.RateLimit(cache, log, cfg))
+}
+chain = append(chain, d.Contact.Submit)
+
+v1.Post("/contact", chain[0], chain[1:]...)
+```
+
+The slice exists because the limiter is optional. Fiber's signature demands a first handler and then a variadic tail, so "zero or one middleware followed by exactly one handler" needs building before the call rather than an `if` around two nearly identical registrations.
+
+## Why neither showed up
+
+The reason to write these down is not the fixes. It is the shape of the failure.
+
+Both bugs produce an endpoint that is **observably protected**. The limiter's code path executes. The middleware appears in the chain. Prometheus records requests through it. A code reviewer reads the router and sees a rate limiter on the contact form, because there is one.
+
+Nothing surfaces until you send the seventh request in a minute and get a 201 back.
+
+That is the test that found both — and it is a test, not a glance:
+
+```bash
+for i in $(seq 1 7); do
+  curl -s -o /dev/null -w "%{http_code} " -X POST localhost:8080/api/v1/contact \
+    -H 'Content-Type: application/json' \
+    -d '{"name":"t","email":"t@example.com","message":"hello there friend"}'
+done
+# want: 201 201 201 201 201 429 429
+```
+
+The general lesson generalises past Fiber. A security control that fails **open** looks identical to one that is working, right up until the moment it matters. Configuring it is not evidence. Watching it refuse something is.

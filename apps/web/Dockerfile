@@ -72,6 +72,12 @@ COPY --from=build --chown=nextjs:nodejs /app/apps/web/.next/standalone ./
 COPY --from=build --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=build --chown=nextjs:nodejs /app/apps/web/public ./apps/web/public
 
+# The MDX articles. Every published post is prerendered at build time, so the
+# runtime rarely reads these — but a post added to the database after the build
+# renders on demand (dynamicParams is on), and that path reads the file. Without
+# this the article would 404 from a filesystem miss rather than render.
+COPY --from=build --chown=nextjs:nodejs /app/apps/web/content ./apps/web/content
+
 USER nextjs
 
 EXPOSE 3000

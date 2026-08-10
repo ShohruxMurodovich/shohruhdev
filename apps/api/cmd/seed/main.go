@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/blogsync"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/config"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/container"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/seed"
@@ -29,15 +30,17 @@ func main() {
 	// -check validates the seed data without touching the database, so CI can catch
 	// a malformed entry without needing Postgres.
 	checkOnly := flag.Bool("check", false, "validate the seed data and exit without writing")
+	blogDir := flag.String("blog-dir", blogsync.DefaultDir,
+		"directory of .mdx articles to index; empty to skip the blog sync")
 	flag.Parse()
 
-	if err := run(*checkOnly); err != nil {
+	if err := run(*checkOnly, *blogDir); err != nil {
 		fmt.Fprintf(os.Stderr, "seed failed: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(checkOnly bool) error {
+func run(checkOnly bool, blogDir string) error {
 	// Validation first, before opening a connection. A malformed entry should fail
 	// in milliseconds with a message naming the entry, not after writing half the
 	// content and hitting a CHECK constraint.
@@ -75,6 +78,7 @@ func run(checkOnly bool) error {
 
 	runner := seed.NewRunner(
 		c.Repos.Projects,
+		c.Repos.Blog,
 		c.Repos.Profile,
 		c.Repos.Taxonomy,
 		c.Repos.Settings,
@@ -85,6 +89,31 @@ func run(checkOnly bool) error {
 	res, err := runner.Run(ctx)
 	if err != nil {
 		return err
+	}
+
+	// The MDX sync runs AFTER the seed, not before: articles reference blog
+	// categories by slug, and those categories are created by the seed. Running it
+	// first would fail every post whose frontmatter names a category, on a fresh
+	// database, for a reason that has nothing to do with the article.
+	//
+	// A missing directory is a skip with a message, not a failure. The API image
+	// does not carry the web app's content, so `make seed` inside a container is a
+	// legitimate way to run this without any .mdx files present.
+	articles, archived := 0, 0
+	switch {
+	case blogDir == "":
+		c.Logger.Info("blog sync skipped (-blog-dir is empty)")
+	case !blogsync.Exists(blogDir):
+		c.Logger.Warn("blog sync skipped: content directory not found",
+			slog.String("dir", blogDir),
+			slog.String("hint", "run from apps/api, or pass -blog-dir"))
+	default:
+		syncRes, err := blogsync.NewSyncer(c.Repos.Blog, c.Repos.Taxonomy, c.Logger).
+			Sync(ctx, blogDir)
+		if err != nil {
+			return fmt.Errorf("blog sync: %w", err)
+		}
+		articles, archived = syncRes.Indexed, syncRes.Archived
 	}
 
 	c.Logger.Info("seed complete",
@@ -98,6 +127,9 @@ func run(checkOnly bool) error {
 		slog.Int("social_links", res.SocialLinks),
 		slog.Int("timeline", res.Timeline),
 		slog.Int("projects", res.Projects),
+		slog.Int("posts_db", res.Posts),
+		slog.Int("posts_mdx", articles),
+		slog.Int("posts_archived", archived),
 		slog.Int("settings", res.Settings),
 	)
 	return nil

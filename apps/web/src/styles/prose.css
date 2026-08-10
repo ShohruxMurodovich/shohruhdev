@@ -1,0 +1,284 @@
+/* ==========================================================================
+   Article typography
+   ==========================================================================
+   Long-form body styles for rendered Markdown and MDX.
+
+   CSS rather than a component-per-element map, because there are roughly twenty
+   typographic rules here and expressing them as React components would mean
+   twenty components whose entire body is a className. The component maps in
+   components/mdx/components.tsx are reserved for elements that need BEHAVIOUR —
+   a copy button, a callout, an image wrapper — which is a real distinction rather
+   than a stylistic one.
+
+   Not @tailwindcss/typography. That plugin ships an opinionated palette and a set
+   of CSS custom properties that would have to be overridden token by token to
+   match the design system, at which point the plugin is contributing a naming
+   convention and a dependency. The rules below are the ones actually needed.
+   ========================================================================== */
+
+@layer components {
+  .prose {
+    color: var(--foreground);
+    font-size: var(--text-base);
+    line-height: var(--leading-relaxed);
+    /* Longer than the container so an article does not run to 72rem on a wide
+       screen. 68ch is around 80 characters at this size, which is the upper end
+       of the comfortable measure — technical prose with inline code benefits from
+       slightly more than the 66ch usually quoted for narrative text. */
+    max-width: 68ch;
+  }
+
+  .prose > * + * {
+    margin-top: 1.25em;
+  }
+
+  /* ---------------------------------------------------------------- headings */
+
+  .prose h2,
+  .prose h3,
+  .prose h4 {
+    color: var(--foreground);
+    font-weight: 650;
+    letter-spacing: var(--tracking-tight);
+    line-height: var(--leading-snug);
+    /* scroll-margin-top clears the sticky header when a TOC link jumps here.
+       Without it the heading lands underneath the header and the reader sees the
+       paragraph after the one they asked for. */
+    scroll-margin-top: 6rem;
+  }
+
+  .prose h2 {
+    margin-top: 2.5em;
+    font-size: var(--text-2xl);
+  }
+
+  .prose h3 {
+    margin-top: 2em;
+    font-size: var(--text-xl);
+  }
+
+  .prose h4 {
+    margin-top: 1.75em;
+    font-size: var(--text-lg);
+  }
+
+  /* The first heading in an article should not push away from the title above
+     it — the article header already provides that space. */
+  .prose > :first-child {
+    margin-top: 0;
+  }
+
+  /* ------------------------------------------------------------------- links */
+
+  .prose a {
+    color: var(--brand-fg);
+    text-decoration: underline;
+    /* An underline that clears the descenders instead of striking through them.
+       Purely legibility: at 16px a default underline cuts every g, j, p and y. */
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+    transition: color var(--dur-fast) var(--ease-out-quart);
+  }
+
+  .prose a:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  .prose a:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: var(--radius-xs);
+  }
+
+  /* -------------------------------------------------------------- list, quote */
+
+  .prose ul,
+  .prose ol {
+    padding-left: 1.5em;
+  }
+
+  .prose ul {
+    list-style: disc;
+  }
+
+  .prose ol {
+    list-style: decimal;
+  }
+
+  .prose li::marker {
+    color: var(--subtle-foreground);
+  }
+
+  .prose li + li {
+    margin-top: 0.5em;
+  }
+
+  /* Nested content inside a list item keeps a tighter rhythm than top-level
+     blocks, or a two-line bullet with a code block reads as three sections. */
+  .prose li > * + * {
+    margin-top: 0.5em;
+  }
+
+  .prose blockquote {
+    border-left: 3px solid var(--brand-fg);
+    padding-left: 1.25em;
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+
+  .prose blockquote p {
+    margin-top: 0.5em;
+  }
+
+  .prose hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin-top: 3em;
+    margin-bottom: 3em;
+  }
+
+  .prose strong {
+    color: var(--foreground);
+    font-weight: 650;
+  }
+
+  /* -------------------------------------------------------------------- code */
+
+  .prose :not(pre) > code {
+    font-family: var(--font-mono);
+    /* 0.875em, not 0.875rem: inline code inside an h2 should scale with the
+       heading rather than dropping to body size. */
+    font-size: 0.875em;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xs);
+    padding: 0.15em 0.35em;
+    /* Long identifiers and URLs in inline code are the most common cause of
+       horizontal overflow on a phone. */
+    overflow-wrap: anywhere;
+  }
+
+  .prose pre {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+    background: var(--inset);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1rem 1.125rem;
+    /* The code block scrolls, the PAGE does not. A wide line inside a fence must
+       never widen the document. */
+    overflow-x: auto;
+    /* Keyboard users need to be able to reach a scrollable region; a focusable
+       container is how a scroll container becomes operable without a mouse.
+       tabindex is added by the renderer, and this removes the double outline. */
+    outline-offset: 2px;
+  }
+
+  .prose pre code {
+    background: none;
+    border: 0;
+    padding: 0;
+    font-size: inherit;
+  }
+
+  /* ------------------------------------------------------------------- media */
+
+  .prose img {
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+    /* Never wider than the column, whatever the intrinsic size. */
+    max-width: 100%;
+    height: auto;
+  }
+
+  .prose figcaption {
+    margin-top: 0.5em;
+    font-size: var(--text-sm);
+    color: var(--subtle-foreground);
+    text-align: center;
+  }
+
+  /* ------------------------------------------------------------------- table */
+
+  /* The wrapper scrolls, not the table, and not the page. A four-column table of
+     measurements is unavoidably wider than 375px. */
+  .prose .table-wrapper {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+
+  .prose table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+    /* Stops the browser compressing columns to the point of one word per line. */
+    min-width: 32rem;
+  }
+
+  .prose thead {
+    background: var(--surface);
+  }
+
+  .prose th {
+    text-align: left;
+    font-weight: 650;
+    color: var(--foreground);
+  }
+
+  .prose th,
+  .prose td {
+    padding: 0.625rem 0.875rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+
+  .prose tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  /* ========================================================================
+     Shiki
+     ========================================================================
+     The highlighter emits both palettes at once as custom properties, so the
+     theme toggle switches code with the rest of the page instead of leaving it
+     in the palette the build happened to pick.
+
+     :root is dark on this site and .light is the override, matching theme.css —
+     which is why the light rules are nested under .light rather than the dark
+     ones being nested under .dark. */
+
+  /* NOTE: no background-color on the token spans, and that omission is the whole
+     point of this block.
+
+     Shiki's own documented dual-theme CSS sets `background-color:
+     var(--shiki-dark-bg)` on `.shiki` AND on `.shiki span`, which works only while
+     the <pre> keeps the theme's background. This site replaces it with --inset so
+     a code block sits in the page instead of punching a GitHub-coloured hole in
+     it — and custom properties INHERIT, so every token span was resolving
+     --shiki-dark-bg to #0d1117 and painting a lighter rectangle over the darker
+     pre. Measured before the fix: pre #050a0d, spans #0d1117, one visible box per
+     token.
+
+     Spans get colour and weight; the pre owns the background. */
+  .prose .shiki,
+  .prose .shiki span {
+    color: var(--shiki-dark);
+    font-style: var(--shiki-dark-font-style);
+    font-weight: var(--shiki-dark-font-weight);
+    text-decoration: var(--shiki-dark-text-decoration);
+  }
+
+  .light .prose .shiki,
+  .light .prose .shiki span {
+    color: var(--shiki-light);
+    font-style: var(--shiki-light-font-style);
+    font-weight: var(--shiki-light-font-weight);
+    text-decoration: var(--shiki-light-text-decoration);
+  }
+
+  .prose pre.shiki {
+    background-color: var(--inset);
+  }
+}

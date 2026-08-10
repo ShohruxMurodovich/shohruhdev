@@ -66,6 +66,30 @@ func likePattern(term string) string {
 	return "%" + term + "%"
 }
 
+// uniqueStrings removes duplicates while preserving order.
+//
+// Order is preserved because several callers use the result to build a cache key,
+// and a set that reshuffles between two identical requests would halve the hit
+// rate for no reason.
+func uniqueStrings(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		if s == "" {
+			continue
+		}
+		if _, dup := seen[s]; dup {
+			continue
+		}
+		seen[s] = struct{}{}
+		out = append(out, s)
+	}
+	return out
+}
+
 // reorder writes a new sort_order for each ID in a single transaction.
 //
 // Shared by every reorderable resource. One transaction, so a failure halfway

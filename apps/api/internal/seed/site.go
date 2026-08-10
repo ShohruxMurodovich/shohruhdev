@@ -205,10 +205,13 @@ var Settings = []SettingSeed{
 
 	// ---- features ----
 	{
-		Key: domain.SettingFeatureComments, Value: "false",
+		Key: domain.SettingFeatureComments, Value: "true",
 		Kind: domain.SettingBoolean, Group: "features", Label: "Blog comments",
-		Description: "Off until the blog ships in Phase 3.",
-		IsPublic:    true, SortOrder: 0,
+		Description: "Read per request, not at boot, so a spam wave can be stopped from the " +
+			"admin panel without a redeploy. Turning it off hides the form; existing " +
+			"threads keep rendering, because closing comments must not erase conversations " +
+			"that already happened.",
+		IsPublic: true, SortOrder: 0,
 	},
 	{
 		Key: domain.SettingFeatureTestimonials, Value: "true",

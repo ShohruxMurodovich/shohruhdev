@@ -4,7 +4,7 @@ import { Container, Section, SectionHeading, Skeleton } from "@/components/ui";
 import { Reveal } from "@/components/motion/reveal";
 import { ProjectCard } from "@/features/projects/project-card";
 import { ProjectFilters } from "@/features/projects/project-filters";
-import { Pagination } from "@/features/projects/pagination";
+import { Pagination } from "@/components/ui/pagination";
 import { getProjectFilters, getProjects } from "@/lib/api/queries";
 import { itemListJsonLd, JsonLd } from "@/lib/seo/jsonld";
 import { siteUrl } from "@/lib/env";

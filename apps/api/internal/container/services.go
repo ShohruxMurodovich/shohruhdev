@@ -6,6 +6,8 @@ import (
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/adapter/github"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/adapter/mail/smtp"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/domain"
+	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/blog"
+	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/comment"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/contact"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/githubstats"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/usecase/profile"
@@ -15,6 +17,8 @@ import (
 // Services holds the constructed use cases.
 type Services struct {
 	Projects *project.Service
+	Blog     *blog.Service
+	Comments *comment.Service
 	Profile  *profile.Service
 	Contact  *contact.Service
 	GitHub   *githubstats.Service
@@ -73,6 +77,26 @@ func (c *Container) initServices() {
 			c.Repos.Taxonomy,
 			c.Cache,
 			c.Logger,
+		),
+		Blog: blog.New(
+			c.Repos.Blog,
+			c.Repos.Taxonomy,
+			c.Cache,
+			c.Clock,
+			c.Logger,
+		),
+		Comments: comment.New(
+			c.Repos.Comments,
+			// The BLOG REPOSITORY, not the blog service. The service caches, and a
+			// comment must be validated against the post's current state rather
+			// than against a five-minute-old cached copy — a post unpublished a
+			// minute ago should stop accepting comments immediately.
+			c.Repos.Blog,
+			c.Repos.Settings,
+			c.Cache,
+			c.Clock,
+			c.Logger,
+			comment.Config{Salt: c.Config.Analytics.Salt},
 		),
 		Profile: profile.New(
 			c.Repos.Profile,

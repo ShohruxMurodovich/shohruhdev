@@ -1,0 +1,94 @@
+---
+title: The accent colour was already at maximum saturation
+excerpt: >-
+  #006295 measures 2.98:1 against this site's background — it fails the 4.5:1
+  text minimum and the 3.0:1 floor for anything else. You cannot saturate your
+  way out of that, because the colour is already sitting on the edge of sRGB.
+publishedAt: 2026-08-02
+category: design
+tags: [Design Systems, Accessibility, OKLCH, CSS]
+featured: true
+metaDescription: >-
+  A brand colour that fails contrast on dark backgrounds, why increasing
+  saturation cannot fix it, and the three-role token system that keeps the exact
+  hex while passing WCAG.
+---
+
+The brand colour for this site is `#006295`. A deep, serious blue. The kind of blue a bank would pick.
+
+On a dark background it is nearly unreadable.
+
+## The measurement
+
+Convert it to OKLCH and the problem is legible in the numbers:
+
+```text
+#006295 = oklch(0.4750 0.1120 241.67)
+```
+
+Lightness `0.475`. At that lightness and that hue, the maximum chroma that still fits inside sRGB is `0.1126`.
+
+The colour is at **99.5% of the available saturation**. There is nowhere left to go.
+
+That single fact rules out the reflex fix. When a brand colour looks flat on dark, the instinct is to punch it up — more saturation, more vibrancy. Here that instinct produces a colour that either does not change or falls outside the gamut and gets clipped back to roughly where it started.
+
+The only free variable is lightness.
+
+## What it actually measures
+
+Against this site's dark palette:
+
+| Pair | Ratio | Verdict |
+| --- | --- | --- |
+| `#006295` as text on the page background | **2.98:1** | fails 4.5:1 for text, and the 3.0:1 non-text floor |
+| `#006295` as text on a card surface | 2.82:1 | fails everything |
+| **white text on a `#006295` fill** | **6.60:1** | passes AA comfortably |
+
+Look at that last row. The colour is perfectly good — as a **background**, with white on top.
+
+Which, if you go and look, is exactly how Vercel and Linear use their brand colours on dark. The saturated brand hue is a fill: buttons, badges, chart series. It is almost never the text colour. That is not a stylistic convention. It is what the arithmetic permits.
+
+## Three roles, not one variable
+
+The usual design-token setup has a single `--primary` and uses it for everything: link text, button backgrounds, focus rings, icons. That works when the brand colour happens to be legible on the background, and quietly fails accessibility when it is not.
+
+So this site splits the accent into three named roles, each with a job and a measured ratio.
+
+```css
+/* Brand seal — FILL ONLY. The exact hex, preserved. */
+--brand: #006295;        /* white on this: 6.60:1 ✓ */
+
+/* Accent foreground — every link, icon, active nav item, KPI number. */
+--brand-fg: oklch(0.690 0.118 240.5);   /* 7.20:1 ✓ AAA */
+
+/* Interactive edge — focus rings, active borders, selected outlines. */
+--ring: oklch(0.590 0.125 241);         /* 4.86:1 ✓ (needs 3.0) */
+```
+
+The brand hex survives untouched, in the place where it measures well. Text and icons use a lighter relative of the same hue — visibly the same blue, at a lightness that clears AAA. Focus rings sit between the two, bright enough to clear the 3:1 requirement for user-interface components without competing with body text.
+
+Light mode inverts it: `#006295` becomes the text colour, where it measures 6.60:1 on white.
+
+## Two more tokens most dark systems collapse
+
+**Borders are two tokens, not one.** A decorative divider and the outline of a text input have different requirements. The divider can be 1.33:1 and should be — a hairline that meets 3:1 is a heavy grey line across your layout. But the input's outline is a user-interface component under [WCAG 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html), and it needs 3:1 against its surroundings.
+
+Use one `--border` for both and you either get ugly dividers or inaccessible inputs. This site has `--border` (decorative) and `--border-control` (functional, 3.30:1).
+
+**Placeholder text is not "just dimmer body text."** The obvious value, `oklch(0.55)`, measures 3.79:1 on a card — under the 4.5:1 line. The value in use is 5.03:1. Disabled controls are exempt from contrast requirements; placeholders in an empty field are not, because they are frequently the only label a field has.
+
+## The test that keeps it honest
+
+None of the above survives contact with a codebase unless something checks it. Design tokens drift: someone nudges a lightness to make a mockup look right and three ratios silently fall below the line.
+
+So the contrast suite runs before any component exists. It parses the real `theme.css`, resolves the OKLCH values, and asserts every foreground/background pair against its documented minimum:
+
+```ts
+it("brand-fg on background meets AAA", () => {
+  expect(contrast(token("--brand-fg"), token("--background"))).toBeGreaterThanOrEqual(7);
+});
+```
+
+Twenty-one assertions. It caught three genuine failures on the day it was written — including the placeholder value above, which looked entirely fine to the eye.
+
+That is the argument for testing colour: it looked fine. Contrast failures are not usually ugly. They are subtle, they affect people who are not in the room, and the only reliable way to catch them is arithmetic that runs on every commit.

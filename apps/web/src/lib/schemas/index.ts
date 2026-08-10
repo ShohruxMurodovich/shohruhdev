@@ -96,6 +96,161 @@ export const projectFiltersSchema = z.object({
 export type ProjectFilters = z.infer<typeof projectFiltersSchema>;
 
 // ---------------------------------------------------------------------------
+// blog
+// ---------------------------------------------------------------------------
+
+export const tagSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  color: z.string().optional(),
+  count: z.number(),
+});
+export type Tag = z.infer<typeof tagSchema>;
+
+export const postCardSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  excerpt: z.string(),
+  category: categorySchema.nullable(),
+  tags: z.array(tagSchema),
+  cover_image: mediaSchema.nullable(),
+  featured: z.boolean(),
+  reading_minutes: z.number(),
+  view_count: z.number(),
+  comment_count: z.number(),
+  published_at: z.string(),
+  updated_at: z.string(),
+});
+export type PostCard = z.infer<typeof postCardSchema>;
+
+/**
+ * How a post's body must be rendered — and this pair is a SECURITY CONTRACT, not
+ * metadata.
+ *
+ * `source` decides which renderer runs. `file` means the body is not in this
+ * payload at all and must be read from the local filesystem, where the content is
+ * git-reviewed; `database` means the body is here and is Markdown that has to go
+ * through the sanitising pipeline. There is no combination that permits compiling
+ * MDX out of an API response.
+ *
+ * No `.catch()` on either field. Everywhere else in this file a missing
+ * presentational value degrades to a default rather than failing a page — but the
+ * safe default for "which renderer do I trust this with" does not exist, and an
+ * unrecognised value must break loudly rather than fall through to a guess.
+ */
+export const contentSourceSchema = z.enum(["database", "file"]);
+export const contentFormatSchema = z.enum(["markdown", "mdx"]);
+
+export const postDetailSchema = postCardSchema
+  .extend({
+    format: contentFormatSchema,
+    source: contentSourceSchema,
+    /** Present only when source is "database". */
+    body: z.string().optional(),
+    /** Present only when source is "file". */
+    file_path: z.string().optional(),
+    meta_title: z.string(),
+    meta_description: z.string(),
+  })
+  /**
+   * The invariant, checked on every response rather than assumed.
+   *
+   * The API constructs these two shapes correctly today. This refinement is what
+   * makes that a verified property of every payload instead of a property of the
+   * version of the API that happened to be deployed — a rolled-back API, a stale
+   * cache, or a hand-written fixture that carried both fields would otherwise
+   * reach the renderer and be resolved by whichever branch it checked first.
+   */
+  .refine((post) => (post.source === "file" ? !post.body : true), {
+    message:
+      "a file-sourced post must not carry a body: MDX from the network is never compiled",
+    path: ["body"],
+  });
+export type PostDetail = z.infer<typeof postDetailSchema>;
+
+export const blogFiltersSchema = z.object({
+  categories: z.array(categorySchema),
+  tags: z.array(tagSchema),
+});
+export type BlogFilters = z.infer<typeof blogFiltersSchema>;
+
+export const commentSchema: z.ZodType<Comment> = z.lazy(() =>
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    website: z.string().optional(),
+    body: z.string(),
+    created_at: z.string(),
+    replies: z.array(commentSchema),
+  }),
+);
+
+/**
+ * Declared as an interface rather than inferred, because the schema is recursive
+ * and `z.infer` on a `z.lazy` cycle resolves to `any`. Naming the type explicitly
+ * is what keeps `comment.replies[0].name` checked.
+ *
+ * The recursion is bounded at depth two in practice — the API rejects a reply to a
+ * reply — but the shape is expressed as a tree so the renderer needs no special
+ * case if that ever changes.
+ */
+export interface Comment {
+  id: string;
+  name: string;
+  website?: string;
+  body: string;
+  created_at: string;
+  replies: Comment[];
+}
+
+export const commentThreadSchema = z.object({
+  comments: z.array(commentSchema),
+  total: z.number(),
+  enabled: z.boolean(),
+});
+export type CommentThread = z.infer<typeof commentThreadSchema>;
+
+/**
+ * The comment form's client-side schema, mirroring the Go use case.
+ *
+ * As with the contact form, the client copy exists for instant feedback and the
+ * server copy is the one that enforces anything.
+ */
+export const commentFormSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Please enter your name")
+    .max(100, "That name is too long"),
+  email: z
+    .string()
+    .trim()
+    .max(320, "That email address is too long")
+    .refine((v) => v === "" || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v), {
+      message: "That does not look like an email address",
+    })
+    .optional(),
+  website: z.string().trim().max(500, "That URL is too long").optional(),
+  body: z
+    .string()
+    .trim()
+    .min(2, "Please write something")
+    .max(5_000, "That comment is too long"),
+  parent_id: z.string().optional(),
+  /** The honeypot. A comment has no subject; a bot fills it anyway. */
+  subject: z.string().max(0).optional(),
+});
+export type CommentFormValues = z.infer<typeof commentFormSchema>;
+
+export const commentAcceptedSchema = z.object({
+  id: z.string().optional(),
+  status: z.string(),
+  message: z.string(),
+});
+
+// ---------------------------------------------------------------------------
 // profile
 // ---------------------------------------------------------------------------
 

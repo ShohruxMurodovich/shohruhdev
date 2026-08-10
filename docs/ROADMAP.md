@@ -104,12 +104,86 @@ Loki end-to-end ingestion is still unverified (carried over from Phase 1).
 
 ---
 
-## Phase 3 — Blog ⬜
+## Phase 3 — Blog ✅
 
-- MDX pipeline, Shiki singleton with a language allowlist, TOC, reading progress, reading time
-- RSS, sitemap entries, per-post OG images
-- Comments with moderation
-- **Security split:** MDX+JSX only for git-reviewed files; DB-authored posts are Markdown-only through a sanitizing rehype chain
+- ✅ `blog` + `comments` vertical slice — repo → usecase → handler → DTO → RSC
+- ✅ **The MDX/database security split, enforced in three independent places**
+- ✅ MDX pipeline (`@mdx-js/mdx`), Shiki singleton with a 15-language allowlist, dual-theme output
+- ✅ Sanitised Markdown pipeline for database content — no JSX, no HTML string, no `dangerouslySetInnerHTML`
+- ✅ `/blog`, `/blog/[slug]`, filters, TOC with scroll-spy, reading progress, related posts
+- ✅ Comments: Server Action → API → Postgres, honeypot, spam scoring, one-level threads, moderation
+- ✅ RSS 2.0, sitemap entries, per-post OG images, `BlogPosting` JSON-LD
+- ✅ `blogsync` indexes git-tracked `.mdx` into the DB and archives orphans
+- ✅ Scheduled posts promoted by an in-process ticker
+
+### The security split
+
+MDX compiles to JavaScript, so rendering MDX that arrived over the network is remote
+code execution. Three independent layers, each catching a different mistake:
+
+| Layer | Mechanism |
+|---|---|
+| Database | `CHECK (format <> 'mdx' OR source = 'file')` — the combination cannot be stored |
+| API | `PostDetail` omits `body` entirely for file-sourced posts, so no response carries compilable MDX |
+| Web | `renderMdxArticle(slug)` takes a **slug**, not a string — there is no parameter to pass an API response to |
+
+The third is the load-bearing one: the constraint only protects the combination it
+names, and `source='file', format='mdx', body='<script>'` satisfies it perfectly. A
+missing parameter is a type error; a rule in a comment is not. `tests/content-pipeline.test.tsx`
+asserts the module exports nothing that accepts MDX as a string.
+
+**Verified, not asserted:**
+
+| Check | Result |
+|---|---|
+| `golangci-lint run ./...` | 0 issues |
+| `go test ./...`, `go vet`, gofmt | clean |
+| ESLint, `tsc --noEmit`, Prettier | clean |
+| Vitest | **72/72** (21 contrast + 17 legacy Markdown + 21 content pipeline + 13 feed) |
+| `next build` | 29 pages; 5 articles prerendered, `/blog` + `/blog/[slug]` PPR |
+| DTO body split | file post → `body` absent, `file_path` present; DB post → the reverse |
+| Path traversal into the content dir | 9 hostile slugs, all rejected |
+| Raw HTML / `javascript:` / `data:` in DB Markdown | rendered as inert text; no `<script>`, `<img>`, `<iframe>` emitted |
+| MDX `<Callout>` | compiles and renders — proof the trusted path really does evaluate JSX |
+| Shiki dual theme | dark `rgb(230,237,243)` ⇄ light `rgb(31,35,40)`, background from the design system in both |
+| RSS | parses as XML; survives `<`, `&`, quotes and a control character; RFC 822 dates |
+| Seed + MDX sync idempotence | run twice; 5 posts, 16 tags, counts identical |
+| Tag intersection | 5 → PostgreSQL 2 → +Triggers 1 → cleared 5, URL and `aria-pressed` in sync |
+| `categories.item_count` trigger | moves on category change AND on publish/unpublish |
+| Comment submit, real browser | row in Postgres, IP hashed to 64 hex chars, pending, confirmation focused |
+| Honeypot | 201 with no id, nothing stored |
+| Spam scoring | link-stuffed comment quarantined, still stored |
+| Reply depth | reply to a reply rejected with a field error |
+| Comment payload | no email, IP hash or user agent on the wire |
+| Unknown slug | `/blog/*`, `/projects/*` and the OG image all 404 |
+| Horizontal overflow @375px | 0px |
+| Heading outline, target sizes | one h1, no skips, 0 targets under 24px |
+
+**Bugs found and fixed during this phase:**
+
+| Bug | Why it mattered |
+|---|---|
+| **Unknown slugs returned 500, not 404** (pre-existing, Phase 2) | An error thrown inside a `use cache` scope is serialised, so `instanceof ApiError` at the call site is false and the catch fell through. A 404 de-indexes a URL; a 500 makes a crawler retry it forever. Fixed by returning `null` from the cached reader |
+| Shiki painted a background on every token | Custom properties inherit, so each span resolved `--shiki-dark-bg` to GitHub's colour over the design system's — a visible box per token. Measured pre-fix: pre `#050a0d`, spans `#0d1117` |
+| `categories.item_count` was never maintained | Declared in Phase 1, exposed as `count` on every category — the projects filter bar had shown "FinTech 0" since it shipped |
+| Category and tag rendered the same word twice | "Security" is legitimately both; one filled, one outlined, reads as a bug |
+| Back links under 24px | WCAG 2.5.8, the same failure as Phase 2's footer, in a new place |
+| `generateStaticParams` on the OG image route | Generated 5 pages per build that were then discarded — the route is dynamic regardless. Removed, with the measurements recorded in the file |
+| Seed looked up every category as `kind='project'` | Blog categories silently failed to resolve on a fresh database |
+
+**Not verified / open:**
+
+- **React error #418 (hydration mismatch) fires on every page**, including `/projects`,
+  so it predates this phase. It is RECOVERABLE — React re-renders the affected subtree
+  and everything works: the theme toggle, both filter bars, the comment form and the TOC
+  were all driven successfully in a real browser. The exact mismatching node is
+  unidentified because the dev server, which prints the diff, hangs on this machine.
+  It costs a client re-render, not correctness. Worth fixing in Phase 7.
+- It also cost time here: the duplicate filter bar it produces in the DOM
+  (React's streaming buffer under `<div hidden id="S:0">`) made the filters *look*
+  broken, and the first diagnosis — "the filter island does not hydrate" — was wrong.
+- axe-core and Lighthouse still unrun (Phase 7).
+- Loki end-to-end ingestion still unverified (carried from Phase 1).
 
 ---
 
