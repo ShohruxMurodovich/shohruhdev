@@ -18,7 +18,7 @@ import (
 // Service orchestrates public post reads.
 type Service struct {
 	repo     domain.BlogRepository
-	taxonomy TaxonomyReader
+	taxonomy Taxonomy
 	cache    domain.Cache
 	clock    domain.Clock
 	log      *slog.Logger
@@ -29,13 +29,25 @@ type Service struct {
 // Narrowed to the two read methods rather than accepting domain.TaxonomyRepository:
 // the public blog service lists taxonomy, and must not be able to create or delete
 // any of it.
-type TaxonomyReader interface {
+type Taxonomy interface {
 	Categories(ctx context.Context, kind domain.CategoryKind) ([]domain.Category, error)
 	Tags(ctx context.Context) ([]domain.BlogTag, error)
+	/*
+	 EnsureTags is the one WRITE on this interface, and it is here because the
+	 editor creates tags inline — typing "postgres" into the tag field and
+	 pressing enter has to work without a detour through a separate taxonomy
+	 screen.
+
+	 It is also the only write. This service still cannot create, rename or
+	 delete a CATEGORY: categories are a curated navigation structure with
+	 descriptions and sort order, and letting a post's save path invent one would
+	 fill the site's navigation with typos.
+	*/
+	EnsureTags(ctx context.Context, names []string) ([]uuid.UUID, error)
 }
 
 // New constructs the service.
-func New(repo domain.BlogRepository, taxonomy TaxonomyReader, cache domain.Cache, clock domain.Clock, log *slog.Logger) *Service {
+func New(repo domain.BlogRepository, taxonomy Taxonomy, cache domain.Cache, clock domain.Clock, log *slog.Logger) *Service {
 	return &Service{
 		repo:     repo,
 		taxonomy: taxonomy,

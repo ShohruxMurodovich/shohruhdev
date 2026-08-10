@@ -1,6 +1,8 @@
 package model
 
 import (
+	"time"
+
 	"github.com/google/uuid"
 
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/domain"
@@ -148,5 +150,102 @@ func SettingFromDomain(s domain.Setting) Setting {
 		Description: s.Description,
 		SortOrder:   s.SortOrder,
 		IsPublic:    s.IsPublic,
+	}
+}
+
+// ---------------------------------------------------------------------------
+// analytics
+// ---------------------------------------------------------------------------
+
+// AnalyticsEvent is one row of the partitioned events table.
+//
+// No SoftDelete and no UpdatedAt: the table is append-only and partition-dropped.
+// A row is never edited, and "deleting" a month is detaching a partition.
+type AnalyticsEvent struct {
+	ID   uuid.UUID `gorm:"column:id;primaryKey"`
+	Kind string    `gorm:"column:kind"`
+
+	Path    string `gorm:"column:path"`
+	RawPath string `gorm:"column:raw_path"`
+
+	VisitorHash string `gorm:"column:visitor_hash"`
+	SessionHash string `gorm:"column:session_hash"`
+
+	ReferrerHost string `gorm:"column:referrer_host"`
+	UTMSource    string `gorm:"column:utm_source"`
+	UTMMedium    string `gorm:"column:utm_medium"`
+	UTMCampaign  string `gorm:"column:utm_campaign"`
+
+	DeviceType string `gorm:"column:device_type"`
+	OS         string `gorm:"column:os"`
+	Browser    string `gorm:"column:browser"`
+	Country    string `gorm:"column:country"`
+
+	Metadata   JSONColumn[map[string]any] `gorm:"column:metadata;type:jsonb"`
+	DurationMs int                        `gorm:"column:duration_ms"`
+
+	// OccurredAt is part of the PRIMARY KEY, because a partitioned table's key
+	// must include the partition column.
+	OccurredAt time.Time `gorm:"column:occurred_at;primaryKey"`
+	CreatedAt  time.Time `gorm:"column:created_at"`
+}
+
+// TableName pins the parent table. Inserts go to the parent and Postgres routes
+// them to the right partition.
+func (AnalyticsEvent) TableName() string { return "analytics_events" }
+
+// AnalyticsEventFromDomain converts a domain event to a row.
+func AnalyticsEventFromDomain(e domain.AnalyticsEvent) AnalyticsEvent {
+	row := AnalyticsEvent{
+		ID:           e.ID,
+		Kind:         string(e.Kind),
+		Path:         e.Path,
+		RawPath:      e.RawPath,
+		VisitorHash:  e.VisitorHash,
+		SessionHash:  e.SessionHash,
+		ReferrerHost: e.ReferrerHost,
+		UTMSource:    e.UTMSource,
+		UTMMedium:    e.UTMMedium,
+		UTMCampaign:  e.UTMCampaign,
+		DeviceType:   e.DeviceType,
+		OS:           e.OS,
+		Browser:      e.Browser,
+		Country:      e.Country,
+		Metadata:     JSONColumn[map[string]any]{Data: e.Metadata},
+		DurationMs:   e.DurationMs,
+		OccurredAt:   e.OccurredAt,
+	}
+	if row.ID == uuid.Nil {
+		row.ID = domain.NewID()
+	}
+	// The metadata column is CHECKed to be a JSON OBJECT, and a nil map marshals
+	// to `null` — which fails that constraint and takes the whole batch with it.
+	if row.Metadata.Data == nil {
+		row.Metadata.Data = map[string]any{}
+	}
+	return row
+}
+
+// ToDomain converts a row to a domain event.
+func (e AnalyticsEvent) ToDomain() domain.AnalyticsEvent {
+	return domain.AnalyticsEvent{
+		ID:           e.ID,
+		Kind:         domain.EventKind(e.Kind),
+		Path:         e.Path,
+		RawPath:      e.RawPath,
+		VisitorHash:  e.VisitorHash,
+		SessionHash:  e.SessionHash,
+		ReferrerHost: e.ReferrerHost,
+		UTMSource:    e.UTMSource,
+		UTMMedium:    e.UTMMedium,
+		UTMCampaign:  e.UTMCampaign,
+		DeviceType:   e.DeviceType,
+		OS:           e.OS,
+		Browser:      e.Browser,
+		Country:      e.Country,
+		Metadata:     e.Metadata.Data,
+		DurationMs:   e.DurationMs,
+		OccurredAt:   e.OccurredAt,
+		CreatedAt:    e.CreatedAt,
 	}
 }

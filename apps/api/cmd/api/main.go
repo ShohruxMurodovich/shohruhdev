@@ -88,7 +88,7 @@ func run() error {
 	// visitor's browser — `minio:9000` resolves only inside the compose network.
 	mediaBaseURL := cfg.Storage.PublicURL
 
-	srv := transporthttp.NewServer(transporthttp.Deps{
+	deps := transporthttp.Deps{
 		Config:  cfg,
 		Logger:  log,
 		Metrics: c.Metrics,
@@ -105,7 +105,23 @@ func run() error {
 		Profile:     handler.NewProfile(c.Services.Profile, c.Clock, mediaBaseURL),
 		Contact:     handler.NewContact(c.Services.Contact, log),
 		GitHub:      handler.NewGitHub(c.Services.GitHub),
-	})
+
+		AdminContent: handler.NewAdminContent(
+			c.Services.Projects, c.Services.Blog, c.Services.Taxonomy, mediaBaseURL),
+		AdminProfile: handler.NewAdminProfile(c.Services.Profile),
+		AdminMedia:   handler.NewAdminMedia(c.Services.Media, mediaBaseURL),
+		AdminSystem: handler.NewAdminSystem(
+			c.Services.Contact, c.Services.Settings, c.Services.Users, c.Services.Analytics),
+	}
+
+	// Checked before the server exists. A handler left nil registers its routes
+	// without complaint and panics on the first request that reaches it — see
+	// Deps.Validate.
+	if err := deps.Validate(); err != nil {
+		return err
+	}
+
+	srv := transporthttp.NewServer(deps)
 
 	// Sample pool stats on a ticker.
 	metricsDone := make(chan struct{})

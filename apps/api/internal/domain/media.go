@@ -187,3 +187,24 @@ type PresignedUpload struct {
 	Headers          map[string]string
 	ExpiresInSeconds int
 }
+
+// MediaVerification is what an upload's content turned out to be.
+//
+// A distinct type rather than a partial Media, so the repository's write can be
+// narrow. Size and checksum describe an object that exists in storage; nothing
+// but verification has any business setting them, and passing a whole Media would
+// make it possible to change the key in the same call.
+type MediaVerification struct {
+	Checksum    string
+	SizeBytes   int64
+	Width       int
+	Height      int
+	BlurDataURL string
+}
+
+// IsVerified reports whether the upload has been read back and checked.
+//
+// The empty checksum is the marker. It carries no information as a value — the
+// schema's dedup index is already partial on `checksum <> ”` for that reason —
+// so it doubles as the "not usable yet" flag without a status column.
+func (m Media) IsVerified() bool { return m.Checksum != "" }

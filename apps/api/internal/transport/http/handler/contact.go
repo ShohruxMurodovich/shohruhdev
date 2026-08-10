@@ -5,7 +5,6 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/domain"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/transport/http/dto"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/transport/http/middleware"
 	"github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/transport/http/response"
@@ -26,12 +25,8 @@ func NewContact(svc *contact.Service, log *slog.Logger) *Contact {
 // Submit accepts a contact-form submission.
 func (h *Contact) Submit(c fiber.Ctx) error {
 	var req dto.ContactRequest
-	// Fiber v3: c.Bind().Body(), not v2's c.BodyParser. Nearly every tutorial
-	// online is still v2.
-	if err := c.Bind().Body(&req); err != nil {
-		return response.Fail(c, domain.NewValidationError(domain.FieldError{
-			Field: "body", Message: "must be valid JSON",
-		}))
+	if err := bindJSON(c, &req); err != nil {
+		return response.Fail(c, err)
 	}
 
 	// The honeypot is checked before validation and before any write.

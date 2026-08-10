@@ -159,6 +159,20 @@ func Fail(c fiber.Ctx, err error) error {
 
 // classify maps an error to (status, code, client-safe message).
 func classify(err error) (int, string, string) {
+	status, code, message := classifyCategory(err)
+
+	// An error that opted in supplies its own text. The category — and therefore
+	// the status code — is unchanged; only the message differs, so a caller still
+	// branches on `error.code` exactly as before.
+	var public domain.PublicMessage
+	if errors.As(err, &public) {
+		message = public.PublicMessage()
+	}
+	return status, code, message
+}
+
+// classifyCategory maps an error to (status, code, default message).
+func classifyCategory(err error) (int, string, string) {
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		return fiber.StatusNotFound, CodeNotFound, "The requested resource was not found"

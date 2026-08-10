@@ -410,6 +410,17 @@ func (r *ProjectRepo) filtered(q *gorm.DB, f domain.ProjectFilter) *gorm.DB {
 		// also not be indexable in the same way.
 		q = q.Where("tech_stack @> ?", model.TextArray(f.Tech))
 	}
+	if f.Search != "" {
+		// ILIKE over the fields an editor would search by name. The generated
+		// tsvector on this table is tuned for the public search — stemmed, and
+		// weighted towards the body — where an admin looking for "proctor" wants
+		// a prefix match on the title.
+		pattern := likePattern(f.Search)
+		q = q.Where(
+			`(title ILIKE ? ESCAPE '\' OR slug ILIKE ? ESCAPE '\' OR summary ILIKE ? ESCAPE '\' OR company ILIKE ? ESCAPE '\')`,
+			pattern, pattern, pattern, pattern,
+		)
+	}
 	if f.Featured != nil {
 		q = q.Where("featured = ?", *f.Featured)
 	}

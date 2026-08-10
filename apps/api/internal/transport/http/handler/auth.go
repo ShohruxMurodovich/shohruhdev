@@ -68,10 +68,8 @@ func NewAuth(svc *auth.Service, log *slog.Logger, cfg config.Auth) *Auth {
 // SignIn authenticates and issues a token pair.
 func (h *Auth) SignIn(c fiber.Ctx) error {
 	var req dto.SignInRequest
-	if err := c.Bind().Body(&req); err != nil {
-		return response.Fail(c, domain.NewValidationError(domain.FieldError{
-			Field: "body", Message: "must be valid JSON",
-		}))
+	if err := bindJSON(c, &req); err != nil {
+		return response.Fail(c, err)
 	}
 
 	tokens, err := h.svc.SignIn(c.Context(), auth.Credentials{

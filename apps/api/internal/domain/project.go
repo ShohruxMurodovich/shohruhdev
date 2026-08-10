@@ -139,6 +139,10 @@ type ProjectFilter struct {
 	CategorySlug string
 	Tech         []string
 	Featured     *bool
+	// Search is a substring match over the admin-facing text fields. Admin-only:
+	// the public list has categories and tech chips, which are indexable and
+	// linkable, where a free-text box over unpublished drafts is neither.
+	Search string
 	// IncludeDeleted is admin-only. Public paths must never set it.
 	IncludeDeleted bool
 }

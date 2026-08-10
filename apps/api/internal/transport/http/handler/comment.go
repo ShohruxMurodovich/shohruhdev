@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"strings"
+
 	"log/slog"
 
 	"github.com/gofiber/fiber/v3"
@@ -35,11 +37,8 @@ func (h *Comment) Thread(c fiber.Ctx) error {
 // Submit accepts a new comment, which always enters moderation.
 func (h *Comment) Submit(c fiber.Ctx) error {
 	var req dto.CommentRequest
-	// Fiber v3: c.Bind().Body(), not v2's c.BodyParser.
-	if err := c.Bind().Body(&req); err != nil {
-		return response.Fail(c, domain.NewValidationError(domain.FieldError{
-			Field: "body", Message: "must be valid JSON",
-		}))
+	if err := bindJSON(c, &req); err != nil {
+		return response.Fail(c, err)
 	}
 
 	// The honeypot is checked before validation and before any write.
@@ -94,3 +93,52 @@ func (h *Comment) Submit(c fiber.Ctx) error {
 // visitor who does not see their comment appear and was told it was posted will
 // submit it again — three times, usually.
 const pendingMessage = "Thanks — your comment is awaiting review and will appear once it's approved."
+
+// AdminList returns a page of comments for moderation.
+func (h *Comment) AdminList(c fiber.Ctx) error {
+	page, err := h.svc.AdminList(c.Context(),
+		domain.CommentStatus(strings.TrimSpace(c.Query("status"))),
+		queryInt(c, "page", 0), queryInt(c, "per_page", 0))
+	if err != nil {
+		return response.Fail(c, err)
+	}
+
+	items := make([]dto.AdminComment, 0, len(page.Items))
+	for _, comment := range page.Items {
+		items = append(items, dto.AdminCommentFrom(comment))
+	}
+	return response.Paginated(c, domain.Page[dto.AdminComment]{
+		Items: items, Page: page.Page, PerPage: page.PerPage,
+		Total: page.Total, TotalPages: page.TotalPages,
+	})
+}
+
+// Moderate changes a comment's status.
+func (h *Comment) Moderate(c fiber.Ctx) error {
+	id, err := pathID(c)
+	if err != nil {
+		return response.Fail(c, err)
+	}
+	var req dto.AdminStatusRequest
+	if err := bindJSON(c, &req); err != nil {
+		return response.Fail(c, err)
+	}
+
+	status := domain.CommentStatus(strings.TrimSpace(req.Status))
+	if err := h.svc.Moderate(c.Context(), id, status); err != nil {
+		return response.Fail(c, err)
+	}
+	return noContent(c, "Comment marked "+string(status)+".")
+}
+
+// Delete removes a comment.
+func (h *Comment) Delete(c fiber.Ctx) error {
+	id, err := pathID(c)
+	if err != nil {
+		return response.Fail(c, err)
+	}
+	if err := h.svc.Delete(c.Context(), id); err != nil {
+		return response.Fail(c, err)
+	}
+	return noContent(c, "Comment deleted.")
+}

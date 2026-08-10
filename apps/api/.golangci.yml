@@ -81,6 +81,13 @@ linters:
             # pins bcrypt, so "swap the hasher" is a migration, not an
             # injection.
             - github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/platform/auth
+            # Upload inspection: sniff the content type, measure the image, build
+            # the placeholder. Admitted on the same terms as platform/auth — pure
+            # computation over a byte slice, no I/O, no framework. The media use
+            # case has to make a POLICY decision from what it finds (reject and
+            # destroy, or record), and that decision belongs in a use case while
+            # the pixel arithmetic does not.
+            - github.com/ShohruxMurodovich/shohruhdev/apps/api/internal/platform/imaging
             # The shared read-through cache helper. Allowed by exact path rather
             # than opening up all of internal/usecase, so one use case still
             # cannot import another — that would let orchestration logic form a
@@ -136,7 +143,15 @@ linters:
       # In a sort-column allowlist like `{"created_at": "created_at"}`, replacing
       # both sides with a constant adds indirection and makes the mapping harder
       # to check against the actual table.
-      ignore-string-values: '^(created_at|updated_at|published_at|sort_order|slug|title|name|views|login|operation|outcome|postgres|redis)$'
+      # Field names and validation messages are deliberately literal.
+      #
+      # These appear once per field across forty admin endpoints, and that is what
+      # they are FOR: `Field: "ended_at"` next to the check on ended_at is
+      # readable, where `Field: fieldEndedAt` sends the reader to a constant block
+      # to confirm it says what it obviously says. The repetition is the API's
+      # shape, not duplication of logic — and hoisting it would make the one thing
+      # that matters, that the name matches the JSON tag, harder to verify.
+      ignore-string-values: '^(created_at|updated_at|published_at|occurred_at|started_at|ended_at|issued_at|expires_at|sort_order|slug|title|name|status|body|id|kind|url|views|login|operation|outcome|postgres|redis|is required|is not a valid id|must not be empty)$'
 
     gocritic:
       disabled-checks:
