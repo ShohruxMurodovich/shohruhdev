@@ -33,6 +33,15 @@ import (
 // poolMetricsInterval is how often database pool stats are sampled.
 const poolMetricsInterval = 15 * time.Second
 
+// publishInterval is how often scheduled posts are promoted, and publishTimeout
+// bounds one sweep. The timeout is generous relative to the work — one indexed
+// query plus one bulk update — because its job is to stop a stuck query from
+// outliving shutdown, not to police performance.
+const (
+	publishInterval = time.Minute
+	publishTimeout  = 30 * time.Second
+)
+
 func main() {
 	// -healthcheck lets the container image probe itself without shipping curl
 	// or wget. That keeps the final image distroless: no shell, no package
@@ -86,6 +95,8 @@ func run() error {
 		Cache:   c.Cache,
 		Health:  health,
 		Project: handler.NewProject(c.Services.Projects, mediaBaseURL),
+		Blog:    handler.NewBlog(c.Services.Blog, mediaBaseURL),
+		Comment: handler.NewComment(c.Services.Comments, log),
 		Profile: handler.NewProfile(c.Services.Profile, c.Clock, mediaBaseURL),
 		Contact: handler.NewContact(c.Services.Contact, log),
 		GitHub:  handler.NewGitHub(c.Services.GitHub),
@@ -103,6 +114,42 @@ func run() error {
 				return
 			case <-t.C:
 				c.UpdatePoolMetrics()
+			}
+		}
+	}()
+
+	// Promote scheduled posts on a ticker.
+	//
+	// In-process rather than a cron entry or a separate worker. The job is one
+	// indexed query against a partial index over scheduled rows, and a second
+	// deployable to run it would be more operational surface than the work
+	// justifies. If a second API replica is ever added, both will run this —
+	// MarkPublished re-checks the status in its WHERE clause, so the loser of the
+	// race updates zero rows rather than double-publishing.
+	//
+	// A minute of granularity, because "published at 09:00" meaning "visible by
+	// 09:01" is indistinguishable from correct for an article, and polling more
+	// often would spend queries to shave seconds nobody is watching.
+	publishDone := make(chan struct{})
+	go func() {
+		defer close(publishDone)
+		t := time.NewTicker(publishInterval)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				// Its own timeout, not the process context: a slow query must not
+				// be able to hold the ticker goroutine past shutdown.
+				jobCtx, jobCancel := context.WithTimeout(ctx, publishTimeout)
+				if _, err := c.Services.Blog.PublishDue(jobCtx); err != nil {
+					// Logged and retried on the next tick. A failed run leaves the
+					// posts scheduled, which is the safe direction to fail.
+					log.Warn("scheduled-publish sweep failed",
+						slog.String("error", err.Error()))
+				}
+				jobCancel()
 			}
 		}
 	}()
@@ -138,6 +185,7 @@ func run() error {
 	}
 
 	<-metricsDone
+	<-publishDone
 
 	if err := c.Close(shutdownCtx); err != nil {
 		errs = append(errs, err)

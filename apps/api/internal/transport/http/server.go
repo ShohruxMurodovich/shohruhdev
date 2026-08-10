@@ -44,6 +44,8 @@ type Deps struct {
 
 	Health  handlerHealth
 	Project *handler.Project
+	Blog    *handler.Blog
+	Comment *handler.Comment
 	Profile *handler.Profile
 	Contact *handler.Contact
 	GitHub  *handler.GitHub

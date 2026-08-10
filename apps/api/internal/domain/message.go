@@ -1,10 +1,6 @@
 package domain
 
-import (
-	"strings"
-
-	"github.com/google/uuid"
-)
+import "github.com/google/uuid"
 
 // Message is a contact-form submission.
 type Message struct {
@@ -46,61 +42,26 @@ type Message struct {
 }
 
 // IsLikelySpam reports whether the score crosses the auto-quarantine threshold.
-func (m Message) IsLikelySpam() bool { return m.SpamScore >= 70 }
-
-// spamSignals are substrings that, in a personal-site contact form, essentially
-// never appear in a legitimate enquiry.
-var spamSignals = []string{
-	"seo service", "guest post", "backlink", "crypto invest",
-	"bitcoin", "casino", "viagra", "loan offer", "click here now",
-	"limited time offer", "work from home", "make money fast",
-}
+func (m Message) IsLikelySpam() bool { return m.SpamScore >= SpamQuarantineScore }
 
 // ScoreSpam returns a 0–100 heuristic score and a human-readable reason.
 //
-// Heuristics, not a filter: the score is stored and the message is kept either
-// way. This is deliberate. A personal contact form receives a handful of messages
-// a day, so the cost of reviewing a false positive is trivial while the cost of
-// discarding a real enquiry is not.
+// A thin adapter onto ScoreSpamCandidate, which comments share. The heuristics
+// themselves live in spam.go: two copies of a rule drift the first time one of them
+// is tuned, and the tuning always happens in response to whichever queue is noisy
+// that week.
+//
+// A contact message declares no website — the form has no such field — so link
+// spam reaches this scorer only through the body.
 func ScoreSpam(m Message) (score int, reason string) {
-	var reasons []string
-	body := strings.ToLower(m.Body + " " + m.Subject)
-
-	for _, sig := range spamSignals {
-		if strings.Contains(body, sig) {
-			score += 35
-			reasons = append(reasons, "matched phrase: "+sig)
-		}
-	}
-
-	// Link-stuffed bodies are the strongest single signal.
-	if links := strings.Count(body, "http"); links >= 3 {
-		score += 30
-		reasons = append(reasons, "excessive links")
-	}
-
-	// Very short bodies are usually drive-by submissions.
-	if len(strings.TrimSpace(m.Body)) < 20 {
-		score += 20
-		reasons = append(reasons, "body too short")
-	}
-
-	// A body with no spaces is machine-generated.
-	if !strings.Contains(strings.TrimSpace(m.Body), " ") {
-		score += 25
-		reasons = append(reasons, "no word breaks")
-	}
-
-	// SHOUTING across a long subject.
-	if s := m.Subject; len(s) > 10 && s == strings.ToUpper(s) {
-		score += 15
-		reasons = append(reasons, "all-caps subject")
-	}
-
-	if score > 100 {
-		score = 100
-	}
-	return score, strings.Join(reasons, "; ")
+	return ScoreSpamCandidate(SpamCandidate{
+		Body:    m.Body,
+		Heading: m.Subject,
+		// Twenty characters. A legitimate enquiry that is shorter than a tweet is
+		// rare enough to be worth a second look, and the use case enforces a
+		// ten-character floor before this is ever reached.
+		MinBodyLen: 20,
+	})
 }
 
 // MessageFilter narrows a message list query.

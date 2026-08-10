@@ -4,6 +4,7 @@
 @import "../styles/theme.css";
 @import "../styles/base.css";
 @import "../styles/utilities.css";
+@import "../styles/prose.css";
 
 /* Tailwind v4 resolves `dark:` against prefers-color-scheme by default.
  *

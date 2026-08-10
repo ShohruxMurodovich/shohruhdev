@@ -123,7 +123,7 @@ linters:
       # In a sort-column allowlist like `{"created_at": "created_at"}`, replacing
       # both sides with a constant adds indirection and makes the mapping harder
       # to check against the actual table.
-      ignore-string-values: '^(created_at|updated_at|published_at|sort_order|title|name|views|login|operation|outcome|postgres|redis)$'
+      ignore-string-values: '^(created_at|updated_at|published_at|sort_order|slug|title|name|views|login|operation|outcome|postgres|redis)$'
 
     gocritic:
       disabled-checks:

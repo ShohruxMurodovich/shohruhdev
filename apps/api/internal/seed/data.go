@@ -312,4 +312,16 @@ var Categories = []domain.Category{
 		Description: "Internal tooling, document workflow and back-office systems."},
 	{Slug: "saas", Name: "SaaS", Kind: domain.CategoryProject, Icon: "cloud", SortOrder: 3,
 		Description: "Multi-tenant products built from scratch."},
+
+	// Blog categories. Scoped by kind, which is why "engineering" can coexist with
+	// a project category of the same slug without colliding — uniqueness is on
+	// (kind, slug).
+	{Slug: "engineering", Name: "Engineering", Kind: domain.CategoryBlog, Icon: "hammer", SortOrder: 0,
+		Description: "How things are actually built, and what broke on the way."},
+	{Slug: "security", Name: "Security", Kind: domain.CategoryBlog, Icon: "shield", SortOrder: 1,
+		Description: "Boundaries, trust and the failures that stay quiet."},
+	{Slug: "databases", Name: "Databases", Kind: domain.CategoryBlog, Icon: "database", SortOrder: 2,
+		Description: "Postgres behaviour that is documented, surprising, or both."},
+	{Slug: "design", Name: "Design Systems", Kind: domain.CategoryBlog, Icon: "palette", SortOrder: 3,
+		Description: "Colour, contrast and accessibility as engineering problems."},
 }

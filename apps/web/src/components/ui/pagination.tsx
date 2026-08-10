@@ -10,6 +10,10 @@ import { cn } from "@/lib/utils";
 /**
  * Pagination.
  *
+ * Moved out of features/projects when the blog needed the same control. Two copies
+ * of a pager is how one of them keeps `?page=1` in the canonical URL after a fix
+ * lands in the other.
+ *
  * Real `<Link>` elements, not buttons calling router.push. That means middle-click
  * opens a page in a new tab, the links are crawlable, and page 2 is a shareable URL —
  * none of which a button-driven pager gives you. It is a Client Component only
@@ -33,7 +37,7 @@ export function Pagination({
   const hrefFor = (target: number) => {
     const params = new URLSearchParams(searchParams);
     // Page 1 drops the parameter entirely, so the canonical URL of the first page is
-    // /projects rather than /projects?page=1 — two URLs for one page is a duplicate
+    // /blog rather than /blog ?page=1 — two URLs for one page is a duplicate
     // -content problem and splits any link equity between them.
     if (target <= 1) params.delete("page");
     else params.set("page", String(target));

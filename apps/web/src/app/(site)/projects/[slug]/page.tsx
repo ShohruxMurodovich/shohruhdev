@@ -8,7 +8,6 @@ import { buttonClass } from "@/components/ui/button";
 import { Reveal } from "@/components/motion/reveal";
 import { Markdown } from "@/components/markdown";
 import { getProject, getProjectSlugs } from "@/lib/api/queries";
-import { ApiError } from "@/lib/api/client";
 import { breadcrumbJsonLd, JsonLd, projectJsonLd } from "@/lib/seo/jsonld";
 import { formatPeriod } from "@/lib/utils";
 
@@ -47,45 +46,40 @@ export async function generateMetadata({
 
   const { slug } = await params;
 
-  try {
-    const project = await getProject(slug);
-
-    return {
-      title: project.meta_title,
-      description: project.meta_description,
-      alternates: { canonical: `/projects/${project.slug}` },
-      openGraph: {
-        title: project.meta_title,
-        description: project.meta_description,
-        url: `/projects/${project.slug}`,
-        type: "article",
-      },
-      twitter: {
-        card: "summary_large_image",
-        title: project.meta_title,
-        description: project.meta_description,
-      },
-    };
-  } catch {
+  const project = await getProject(slug);
+  if (!project) {
     // An unknown slug must not fail the metadata pass — the page below will call
     // notFound() and Next will render the 404, which needs a title of its own.
     return { title: "Project not found" };
   }
+
+  return {
+    title: project.meta_title,
+    description: project.meta_description,
+    alternates: { canonical: `/projects/${project.slug}` },
+    openGraph: {
+      title: project.meta_title,
+      description: project.meta_description,
+      url: `/projects/${project.slug}`,
+      type: "article",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: project.meta_title,
+      description: project.meta_description,
+    },
+  };
 }
 
 export default async function ProjectPage({ params }: PageProps<"/projects/[slug]">) {
   const { slug } = await params;
 
-  let project;
-  try {
-    project = await getProject(slug);
-  } catch (error) {
-    // Only a 404 becomes notFound(). Swallowing every error here would turn an API
-    // outage into "this project does not exist", which is both wrong and — because
-    // Google would eventually drop the URL — expensive.
-    if (error instanceof ApiError && error.isNotFound) notFound();
-    throw error;
-  }
+  // null means the slug does not resolve; anything else still throws and becomes a
+  // 500. Swallowing every error here would turn an API outage into "this project
+  // does not exist", which is both wrong and — because Google would eventually drop
+  // the URL — expensive.
+  const project = await getProject(slug);
+  if (!project) notFound();
 
   const period = project.started_at
     ? formatPeriod(project.started_at, project.ended_at)
@@ -113,7 +107,12 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
           <div className="flex flex-col gap-8">
             <Link
               href="/projects"
-              className="inline-flex w-fit items-center gap-1.5 rounded text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className /*
+              `min-h-6 py-1` rather than a bare inline link. A 14px line box is
+              ~17px tall, which fails WCAG 2.5.8 Target Size (Minimum) — the same
+              failure found in the footer during Phase 2, reappearing here because
+              a small text link is the default shape for a back link.
+            */="inline-flex min-h-6 w-fit items-center gap-1.5 rounded py-1 text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ArrowLeft aria-hidden className="size-4" />
               All projects

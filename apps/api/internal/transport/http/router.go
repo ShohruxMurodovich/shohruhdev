@@ -64,6 +64,47 @@ func (s *Server) registerRoutes(d Deps) {
 	projects.Get("/filters", d.Project.Filters)
 	projects.Get("/:slug", d.Project.BySlug)
 
+	// ---- blog ----
+	//
+	// Static segments before /:slug, for the same reason as projects: Fiber matches
+	// in registration order, so a /:slug registered first would swallow /featured
+	// and /slugs as though they were post slugs.
+	//
+	// The nested routes under /:slug are registered before the bare /:slug so the
+	// grouping reads in one block; ordering does not matter between them because
+	// their paths have different depths.
+	posts := v1.Group("/posts")
+	posts.Get("/", d.Blog.List)
+	posts.Get("/featured", d.Blog.Featured)
+	posts.Get("/latest", d.Blog.Latest)
+	posts.Get("/slugs", d.Blog.Slugs)
+	posts.Get("/filters", d.Blog.Filters)
+	posts.Get("/:slug/related", d.Blog.Related)
+	posts.Get("/:slug/comments", d.Comment.Thread)
+
+	// Comment submission gets the contact form's stricter bucket rather than the
+	// global one: it is the second unauthenticated write on the public site, and
+	// the one an automated spam run will find first.
+	//
+	// The argument order matters. Fiber v3's Add does
+	// `append([]any{handler}, handlers...)`, so the FIRST argument runs first and
+	// the variadic ones run after it. A limiter passed in the variadic position
+	// sits downstream of a handler that never calls c.Next(), which leaves the
+	// endpoint unprotected while looking protected.
+	commentChain := []any{}
+	if s.cfg.RateLimit.Enabled {
+		commentChain = append(commentChain, middleware.RateLimit(d.Cache, s.log,
+			middleware.RateLimitConfig{
+				Name:   "comment",
+				Max:    s.cfg.RateLimit.ContactMax,
+				Window: s.cfg.RateLimit.ContactWindow,
+			}))
+	}
+	commentChain = append(commentChain, d.Comment.Submit)
+	posts.Post("/:slug/comments", commentChain[0], commentChain[1:]...)
+
+	posts.Get("/:slug", d.Blog.BySlug)
+
 	// ---- profile ----
 	v1.Get("/profile", d.Profile.Full)
 	v1.Get("/stats", d.Profile.Stats)

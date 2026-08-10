@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { href } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { FilterChip } from "@/components/ui/filter-chip";
 import type { ProjectFilters as Filters } from "@/lib/schemas";
 
 /**
@@ -140,41 +141,5 @@ export function ProjectFilters({ filters }: { filters: Filters }) {
         </div>
       )}
     </div>
-  );
-}
-
-/**
- * One filter chip.
- *
- * `aria-pressed` rather than a checkbox: these are toggle buttons that navigate, not
- * form inputs that submit. aria-pressed is what tells a screen reader the state, and
- * the visual treatment carries a border change as well as a colour change so the
- * state is not conveyed by colour alone.
- */
-function FilterChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium",
-        "transition-[background-color,border-color,color] duration-150",
-        "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-        active
-          ? "border-brand-border bg-brand-subtle text-brand-fg"
-          : "border-border-control text-muted-foreground hover:border-border-strong hover:text-foreground",
-      )}
-    >
-      {children}
-    </button>
   );
 }

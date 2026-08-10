@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getProjects } from "@/lib/api/queries";
+import { getPosts, getProjects } from "@/lib/api/queries";
 import { siteUrl } from "@/lib/env";
 
 /**
@@ -23,17 +23,27 @@ import { siteUrl } from "@/lib/env";
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   let projects: Awaited<ReturnType<typeof getProjects>>["items"] = [];
-  let total = 0;
+  let posts: Awaited<ReturnType<typeof getPosts>>["items"] = [];
+  let projectTotal = 0;
+  let postTotal = 0;
 
   try {
     /**
-     * perPage is the API's hard ceiling. If the portfolio ever exceeds it this needs
-     * to paginate — and a silently truncated sitemap is precisely the failure nobody
-     * notices, so the count is checked below rather than trusted.
+     * perPage is the API's hard ceiling. If either collection ever exceeds it this
+     * needs to paginate — and a silently truncated sitemap is precisely the failure
+     * nobody notices, so the counts are checked below rather than trusted.
+     *
+     * The two run concurrently: they are independent reads, and awaiting them in
+     * sequence would make the sitemap take as long as both.
      */
-    const page = await getProjects({ page: 1, perPage: 100 });
-    projects = page.items;
-    total = page.total;
+    const [projectPage, postPage] = await Promise.all([
+      getProjects({ page: 1, perPage: 100 }),
+      getPosts({ page: 1, perPage: 100 }),
+    ]);
+    projects = projectPage.items;
+    projectTotal = projectPage.total;
+    posts = postPage.items;
+    postTotal = postPage.total;
   } catch (error) {
     /**
      * A sitemap that cannot build must not fail the build.
@@ -42,12 +52,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
      * let an API hiccup during a deploy break the whole deployment over a file that
      * crawlers re-read on their own schedule.
      */
-    console.error("sitemap: could not load projects, emitting static routes only", error);
+    console.error("sitemap: could not load content, emitting static routes only", error);
   }
 
-  if (total > projects.length) {
+  if (projectTotal > projects.length) {
     console.warn(
-      `sitemap: ${total} projects exist but only ${projects.length} were included — add pagination`,
+      `sitemap: ${projectTotal} projects exist but only ${projects.length} were included — add pagination`,
+    );
+  }
+  if (postTotal > posts.length) {
+    console.warn(
+      `sitemap: ${postTotal} posts exist but only ${posts.length} were included — add pagination`,
     );
   }
 
@@ -56,7 +71,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
    * whose content is assembled from that data. Undefined when nothing loaded, and the
    * field is then omitted — an absent lastmod is honest, a fabricated one is not.
    */
-  const latestChange = newestUpdate(projects);
+  const latestChange = newestUpdate([...projects, ...posts]);
 
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: siteUrl, changeFrequency: "weekly", priority: 1, lastModified: latestChange },
@@ -77,6 +92,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "monthly",
       priority: 0.8,
       lastModified: latestChange,
+    },
+    {
+      url: `${siteUrl}/blog`,
+      changeFrequency: "weekly",
+      priority: 0.9,
+      // The newest POST, not the newest content overall: a project edit does not
+      // change the blog index, and telling a crawler otherwise wastes its budget.
+      lastModified: newestUpdate(posts),
     },
     {
       // Daily, because its content is read live from GitHub rather than from our own
@@ -101,15 +124,25 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: project.featured ? 0.9 : 0.7,
   }));
 
-  return [...staticRoutes, ...projectRoutes];
+  const postRoutes: MetadataRoute.Sitemap = posts.map((post) => ({
+    url: `${siteUrl}/blog/${post.slug}`,
+    lastModified: new Date(post.updated_at),
+    // Yearly, not monthly. An article is written once and corrected occasionally;
+    // claiming monthly change on writing that has not changed is the same noise as
+    // a fabricated lastmod, just expressed differently.
+    changeFrequency: "yearly" as const,
+    priority: post.featured ? 0.8 : 0.7,
+  }));
+
+  return [...staticRoutes, ...projectRoutes, ...postRoutes];
 }
 
 /** The most recent `updated_at` across the set, or undefined when the set is empty. */
-function newestUpdate(projects: { updated_at: string }[]): Date | undefined {
+function newestUpdate(entries: { updated_at: string }[]): Date | undefined {
   let newest: number | undefined;
 
-  for (const project of projects) {
-    const time = new Date(project.updated_at).getTime();
+  for (const entry of entries) {
+    const time = new Date(entry.updated_at).getTime();
     // Guards against an unparseable timestamp producing an Invalid Date, which
     // serialises as an empty <lastmod> element and makes the sitemap invalid XML.
     if (!Number.isFinite(time)) continue;

@@ -27,6 +27,7 @@ type NavItem = { href: string; label: string };
  */
 const navItems = [
   { href: "/projects", label: "Projects" },
+  { href: "/blog", label: "Writing" },
   { href: "/about", label: "About" },
   { href: "/opensource", label: "Open Source" },
   { href: "/resume", label: "Résumé" },

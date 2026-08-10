@@ -174,6 +174,10 @@ seed: ## Seed the database with resume-derived content (idempotent)
 seed-check: ## Validate the seed data without touching the database
 	@cd $(API_DIR) && go run ./cmd/seed -check
 
+.PHONY: blog-sync
+blog-sync: ## Index apps/web/content/blog/*.mdx into the database (idempotent)
+	@cd $(API_DIR) && go run ./cmd/seed -blog-dir ../web/content/blog
+
 .PHONY: psql
 psql: ## Open psql inside the container
 	@$(COMPOSE) exec postgres psql -U $(POSTGRES_USER) -d $(POSTGRES_DB)

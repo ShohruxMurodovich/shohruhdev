@@ -13,6 +13,8 @@ import (
 // deliberately do not declare.
 type Repos struct {
 	Projects *postgres.ProjectRepo
+	Blog     *postgres.BlogRepo
+	Comments *postgres.CommentRepo
 	Profile  *postgres.ProfileRepo
 	Taxonomy *postgres.TaxonomyRepo
 	Settings *postgres.SettingsRepo
@@ -27,6 +29,8 @@ type Repos struct {
 func (c *Container) initRepos() {
 	c.Repos = &Repos{
 		Projects: postgres.NewProjectRepo(c.GORM),
+		Blog:     postgres.NewBlogRepo(c.GORM),
+		Comments: postgres.NewCommentRepo(c.GORM),
 		Profile:  postgres.NewProfileRepo(c.GORM),
 		Taxonomy: postgres.NewTaxonomyRepo(c.GORM),
 		Settings: postgres.NewSettingsRepo(c.GORM),

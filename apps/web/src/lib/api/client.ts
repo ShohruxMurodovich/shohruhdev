@@ -72,6 +72,17 @@ export class ApiError extends Error {
   get isRateLimited() {
     return this.status === 429;
   }
+
+  /**
+   * True when the action is refused rather than unauthenticated.
+   *
+   * Distinct from 401, and the distinction matters to the caller: a 403 on the
+   * comment endpoint means comments were closed, which deserves an explanation,
+   * while a 401 would mean a credential problem the visitor cannot act on.
+   */
+  get isForbidden() {
+    return this.status === 403;
+  }
 }
 
 /**
