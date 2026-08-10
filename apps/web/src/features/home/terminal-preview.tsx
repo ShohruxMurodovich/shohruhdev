@@ -1,12 +1,14 @@
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { Container, Section } from "@/components/ui";
 import type { Profile, Stats } from "@/lib/schemas";
 
 /**
- * A static preview of the interactive terminal.
+ * A static preview of the interactive terminal at /terminal.
  *
- * Phase 5 builds the real thing — command registry, history, autocomplete, live
- * region. This is the shop window for it: a rendered transcript, entirely static
- * HTML, zero JavaScript.
+ * A rendered transcript: entirely static HTML, zero JavaScript. The real thing —
+ * command registry, history, Tab completion, a `role="log"` scrollback — lives on
+ * its own page.
  *
  * That split is deliberate. A landing page should not pay for an interactive terminal
  * that most visitors will scroll past, and a fake terminal that looks interactive but
@@ -74,12 +76,24 @@ export function TerminalPreview({ profile, stats }: { profile: Profile; stats: S
               {"\n"}
               <Line command="help" />
               <Output className="text-subtle-foreground">
-                The interactive terminal — with history, autocomplete and neofetch —
-                arrives in a later phase.
+                21 commands. ls, cd, cat, neofetch — and cd actually navigates.
               </Output>
             </code>
           </pre>
         </div>
+
+        <p className="mt-4 text-sm">
+          <Link
+            href="/terminal"
+            className="group inline-flex min-h-6 items-center gap-1.5 rounded font-medium text-brand-fg outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Open the real one
+            <ArrowRight
+              aria-hidden
+              className="size-4 transition-transform dur-fast group-hover:translate-x-0.5"
+            />
+          </Link>
+        </p>
       </Container>
     </Section>
   );
