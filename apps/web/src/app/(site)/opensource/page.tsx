@@ -95,8 +95,12 @@ function Repositories({ activity }: { activity: GitHubActivity }) {
         <div className="flex flex-col gap-8">
           <SectionHeading
             id="repos-heading"
-            eyebrow={pinned ? "Pinned" : "Recent"}
-            title="Repositories"
+            // The Pinned/Recent state moved INTO the title rather than being
+            // dropped with the other eyebrows. It is the one eyebrow on this page
+            // that carried information the heading did not — which set of
+            // repositories is on screen — and an eyebrow budget is a reason to
+            // stop decorating, not a reason to delete a fact.
+            title={pinned ? "Pinned repositories" : "Recent repositories"}
             description={
               pinned
                 ? "The repositories pinned on the profile."
@@ -233,7 +237,6 @@ function LanguageBreakdown({ activity }: { activity: GitHubActivity }) {
         <div className="flex flex-col gap-8">
           <SectionHeading
             id="languages-heading"
-            eyebrow="Composition"
             title="Languages by volume"
             description="Bytes of code across public repositories, aggregated from the GitHub API."
           />

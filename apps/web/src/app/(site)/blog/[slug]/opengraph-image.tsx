@@ -51,13 +51,13 @@ export const contentType = "image/png";
 
 /** Mirrors styles/theme.css. Hardcoded because of constraint 1 above. */
 const colors = {
-  background: "#030609",
-  card: "#0f1318",
-  foreground: "#f1f4f6",
-  muted: "#9fa5ac",
+  background: "#06080b",
+  card: "#14171b",
+  foreground: "#f4f5f7",
+  muted: "#a8adb3",
   brand: "#006295",
   brandFg: "#50a4de",
-  border: "#23282d",
+  border: "#282c30",
 };
 
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {

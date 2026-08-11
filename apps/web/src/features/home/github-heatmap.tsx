@@ -45,7 +45,6 @@ export function GitHubHeatmap({
           <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
             <SectionHeading
               id="github-heading"
-              eyebrow="Open source"
               title="Contribution activity"
               description={
                 isDegraded(activity) || !activity.calendar

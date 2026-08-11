@@ -14,7 +14,7 @@ import { breadcrumbJsonLd, JsonLd } from "@/lib/seo/jsonld";
 export const metadata: Metadata = {
   title: "About",
   description:
-    "Full-stack engineer with 3+ years across FinTech, EdTech and enterprise software — from Frontend Developer to Engineering Team Lead, with a specialisation in LLM tooling.",
+    "Full-stack engineer with 3+ years across FinTech, EdTech and enterprise software, from Frontend Developer to Engineering Team Lead, with a specialisation in LLM tooling.",
   alternates: { canonical: "/about" },
 };
 
@@ -88,7 +88,6 @@ async function AboutContent() {
           <div className="flex flex-col gap-10">
             <SectionHeading
               id="experience-heading"
-              eyebrow="Experience"
               title="Where I've worked"
               description="Four roles, with the outcomes each one produced. The BM-Agency lead role ran concurrently with REALSOFT."
             />
@@ -107,7 +106,6 @@ async function AboutContent() {
             <div className="flex flex-col gap-10">
               <SectionHeading
                 id="testimonials-heading"
-                eyebrow="References"
                 title="What colleagues say"
               />
               <ul className="flex flex-col gap-4">

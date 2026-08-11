@@ -13,7 +13,7 @@ import { breadcrumbJsonLd, JsonLd } from "@/lib/seo/jsonld";
 export const metadata: Metadata = {
   title: "Résumé",
   description:
-    "Shohrux Abdullaev — full-stack engineer. Experience, skills, education and contact details.",
+    "Shohrux Abdullaev, full-stack engineer. Experience, skills, education and contact details.",
   alternates: { canonical: "/resume" },
 };
 
@@ -223,7 +223,7 @@ async function ResumeContent() {
                         ? // "Expected", not a completion date. An in-progress degree
                           // presented as awarded is a misrepresentation.
                           `Expected ${entry.description?.match(/\b(20\d{2})\b/)?.[1] ?? entry.started_at.slice(0, 4)}`
-                        : `${formatMonthYear(entry.started_at)} — ${
+                        : `${formatMonthYear(entry.started_at)} to ${
                             entry.ended_at ? formatMonthYear(entry.ended_at) : "Present"
                           }`}
                     </p>
@@ -309,7 +309,7 @@ async function ResumeContent() {
               This page is print-ready
             </p>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Printing or saving to PDF produces a clean single-column document —
+              Printing or saving to PDF produces a clean single-column document.
               navigation, backgrounds and interactive elements are stripped by the print
               stylesheet, and external links print as full URLs.
             </p>

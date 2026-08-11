@@ -221,6 +221,34 @@
     }
   }
 
+  /* Reduced transparency.
+   *
+   * A real OS-level accessibility setting (macOS "Reduce transparency", Windows
+   * equivalent), set by people for whom translucent surfaces make text genuinely
+   * harder to read — the frosted header sits over whatever is scrolling beneath
+   * it, and a moving background under text is exactly the problem.
+   *
+   * So the glass background token collapses to a solid surface. Done by
+   * REDECLARING THE TOKEN rather than by overriding .glass, so anything else
+   * consuming --glass-bg gets the fallback too, instead of only the one utility
+   * that was remembered.
+   *
+   * Dropping the backdrop-filter is deliberately NOT done here. It belongs with
+   * the .glass utility in utilities.css for two reasons: setting --glass-blur to
+   * 0px would leave `backdrop-filter: blur(0px) saturate(180%)` in place, which
+   * still forces a compositor layer to render nothing; and utilities.css is
+   * imported after this file, so a `.glass` rule here would lose to it on source
+   * order at equal specificity. */
+  @media (prefers-reduced-transparency: reduce) {
+    :root {
+      --glass-bg: var(--card);
+    }
+
+    .light {
+      --glass-bg: var(--background);
+    }
+  }
+
   /* Forced-colors (Windows high contrast) replaces the palette wholesale.
      Restoring the focus ring from the system palette keeps it visible. */
   @media (forced-colors: active) {

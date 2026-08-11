@@ -23,7 +23,6 @@ export function LatestWriting({ posts }: { posts: Post[] }) {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <SectionHeading
               id="writing-heading"
-              eyebrow="Writing"
               title="Notes from the build"
               description="Things that were harder than they looked, written down while the details were still fresh."
             />

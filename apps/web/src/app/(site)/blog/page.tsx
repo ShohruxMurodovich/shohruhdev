@@ -92,7 +92,7 @@ async function PostList({ searchParams }: Pick<PageProps<"/blog">, "searchParams
           No posts match those filters.
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
-          Tags combine as an intersection — try removing one.
+          Tags combine as an intersection. Try removing one.
         </p>
       </div>
     );
