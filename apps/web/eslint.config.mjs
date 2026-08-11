@@ -59,6 +59,26 @@ export default defineConfig([
   },
 
   {
+    // Build scripts run in Node, not in a browser.
+    //
+    // This config is aimed at application code, so nothing in it declares Node's
+    // globals. `process` and `console` in scripts/ would therefore read as
+    // undefined identifiers, and `eslint .` would fail on the bundle-budget gate
+    // for using the runtime it is written for.
+    //
+    // The globals are listed literally rather than pulled from the `globals`
+    // package, which is not a dependency here and is not worth adding for two
+    // names.
+    name: "shohruhdev/scripts",
+    files: ["scripts/**/*.mjs"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      globals: { process: "readonly", console: "readonly" },
+    },
+  },
+
+  {
     // Tests may reach anywhere and use non-null assertions on fixtures.
     name: "shohruhdev/tests",
     files: ["tests/**/*.ts", "src/**/*.test.{ts,tsx}"],

@@ -210,6 +210,10 @@ test-web: ## Vitest unit tests (includes the contrast test)
 test-e2e: ## Playwright end-to-end + accessibility
 	@cd $(WEB_DIR) && pnpm test:e2e
 
+.PHONY: bundle-budget
+bundle-budget: ## Check First Load JS against the gzip budget (needs a build)
+	@cd $(WEB_DIR) && pnpm bundle:budget
+
 .PHONY: lint
 lint: lint-go lint-web ## Lint everything
 

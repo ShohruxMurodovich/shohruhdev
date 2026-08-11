@@ -1,0 +1,57 @@
+version: 2
+
+# Why this exists: the workflow files pin action MAJOR versions (actions/checkout@v4
+# and so on). Pinning is correct — an action major can change its inputs and break a
+# run — but a pin with nothing advancing it is just a stale dependency with extra
+# steps. Dependabot is what turns the pin into a reviewed upgrade instead of an
+# upgrade that never happens.
+#
+# The same reasoning covers Go modules and the pnpm workspace. This project pins
+# every dependency to an exact version deliberately, so nothing moves on its own;
+# these PRs are how movement gets proposed.
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      # One PR for all action bumps rather than five. Action upgrades are almost
+      # always mechanical, and reviewing them together is faster than reviewing
+      # them one at a time — while a genuinely breaking one still shows up as a
+      # red CI run on that single PR.
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /apps/api
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: deps(api)
+    groups:
+      otel:
+        patterns: ["go.opentelemetry.io/*"]
+      # Everything else stays individual: a Fiber, GORM or pgx bump deserves its
+      # own CI run and its own revert, because those are the ones that break.
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: deps(web)
+    groups:
+      types:
+        patterns: ["@types/*"]
+      eslint:
+        patterns: ["eslint", "eslint-*", "typescript-eslint", "@typescript-eslint/*"]
+    ignore:
+      # TypeScript is held at 6.x on purpose. typescript-eslint@8 declares a peer
+      # range of >=4.8.4 <6.1.0 and there is no v9 line, so installing TypeScript 7
+      # does not fail loudly — it silently disables type-aware linting across the
+      # whole repo. This ignore comes off the moment typescript-eslint@9 ships.
+      - dependency-name: typescript
+        versions: ["7.x"]
