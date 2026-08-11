@@ -37,3 +37,15 @@ deploy/compose/.data/
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
+
+# Local AI-agent tooling. Not part of the product, and deliberately untracked.
+#
+# .agents/ holds vendored third-party skills installed by `npx skills add`. That
+# content belongs to its authors, ships without a license header, and has no
+# business being redistributed from this repository.
+#
+# .claude/ is per-machine agent configuration, including symlinks into .agents/
+# that mean nothing on anyone else's disk.
+.agents/
+.claude/
+skills-lock.json
