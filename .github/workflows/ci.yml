@@ -1,0 +1,206 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+# Superseded runs are cancelled. Without this, pushing three times to a PR leaves
+# three full matrices running and the queue serves the two nobody is waiting for.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read-only by default. A workflow that only builds and tests has no reason to
+# hold a token that can write to the repository, and the default is broader.
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Go: the architecture boundary, then the tests.
+  # ---------------------------------------------------------------------------
+  api:
+    name: API — lint & test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          # Read from go.mod rather than pinned here, so the toolchain version
+          # lives in exactly one place and cannot drift out of sync with it.
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+
+      - name: Install golangci-lint
+        # The major version is pinned by the MODULE PATH (`/v2`), not by a version
+        # string, because .golangci.yml declares `version: "2"` — a v1 binary
+        # rejects that config outright with a confusing schema error. `@latest`
+        # within the v2 path therefore stays current without ever crossing a major
+        # boundary the config cannot follow.
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+
+      - name: Lint
+        # This is the step that makes Clean Architecture real. depguard fails the
+        # build if `domain` imports GORM, if a use case imports a concrete adapter,
+        # or if GORM escapes the model package — the boundaries the whole codebase
+        # is organised around, which are otherwise enforced only by remembering.
+        run: make lint-go
+
+      - name: Test
+        # Unit tests and testcontainers integration tests in one pass. The runner
+        # provides Docker, so the integration tests get a real Postgres and a real
+        # Redis rather than mocks that agree with whatever the code does.
+        run: make test-go
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-coverage
+          path: apps/api/coverage.out
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------------------
+  # Web: lint, types, unit tests. No API required.
+  # ---------------------------------------------------------------------------
+  web:
+    name: Web — lint, types & tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Order matters: setup-node's `cache: pnpm` needs the pnpm binary to already
+      # exist so it can ask for the store path. Reversed, the cache step fails.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        # --frozen-lockfile fails if the lockfile disagrees with the manifests,
+        # rather than silently resolving something nobody tested.
+        run: pnpm install --frozen-lockfile
+
+      - name: ESLint
+        run: pnpm --dir apps/web lint
+
+      - name: Types
+        run: pnpm --dir apps/web typecheck
+
+      - name: Unit tests
+        # Includes tests/contrast.test.ts, which asserts every documented WCAG
+        # ratio in theme.css. The accent colour sits on the sRGB gamut wall, so a
+        # well-meaning "let's make the blue pop" edit silently drops contrast
+        # below the non-text floor — this is what catches that.
+        run: pnpm --dir apps/web test:run
+
+  # ---------------------------------------------------------------------------
+  # Production build + bundle budget.
+  # ---------------------------------------------------------------------------
+  build:
+    name: Web — build & bundle budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The build genuinely needs a live API, and this was verified the hard way:
+      # a build with nothing on :8080 fails at "Collecting page data" with
+      #
+      #   ApiError: Could not reach the API at .../api/v1/projects/slugs
+      #   Failed to collect page data for /projects/[slug]
+      #
+      # because generateStaticParams enumerates slugs over HTTP. Compilation and
+      # type-checking both pass first, so the failure looks like a data problem
+      # rather than a build problem — which is exactly why it is worth stating
+      # here instead of rediscovering it.
+      #
+      # Only the data dependencies are started: postgres, redis, minio and the
+      # API. Not grafana/prometheus/loki, which the build never contacts.
+      - name: Start the API stack
+        run: |
+          cp .env.example .env
+          docker compose --project-directory . -f deploy/compose/docker-compose.yml \
+            up -d --build postgres redis minio minio-init migrate api
+          make wait-healthy SERVICES="postgres redis minio api"
+
+      - name: Seed content
+        # generateStaticParams needs rows to enumerate. An empty database builds
+        # successfully but produces a site with no project or post pages, which
+        # then passes every later check while being wrong.
+        run: make seed
+
+      - name: Build
+        # These three are the whole of lib/env's schema, and they are needed at
+        # BUILD time rather than run time: NEXT_PUBLIC_* values are inlined into
+        # the client bundle by the compiler, so a missing one bakes `undefined`
+        # into the JavaScript instead of failing.
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8080
+          NEXT_PUBLIC_SITE_URL: https://shohruhdev.uz
+          API_INTERNAL_URL: http://localhost:8080
+        run: pnpm --dir apps/web build
+
+      - name: API logs on failure
+        if: failure()
+        run: docker compose --project-directory . -f deploy/compose/docker-compose.yml logs --tail=80 api migrate
+
+      - name: Bundle budget
+        # Fails the build if First Load JS crosses its ceiling. See
+        # apps/web/scripts/bundle-budget.mjs for what is measured and why.
+        run: pnpm --dir apps/web bundle:budget
+
+  # ---------------------------------------------------------------------------
+  # The committed OpenAPI spec must match the code that generates it.
+  # ---------------------------------------------------------------------------
+  openapi-drift:
+    name: OpenAPI — no drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Regenerate spec and client, fail on any diff
+        # The spec is committed so packages/api-client can be generated from it and
+        # reviewed in PRs. A committed artefact that nobody regenerates becomes a
+        # lie quietly: handlers change, the spec does not, and the typed client
+        # keeps promising a shape the API stopped returning.
+        run: make openapi-check
