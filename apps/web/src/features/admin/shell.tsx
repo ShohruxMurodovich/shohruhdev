@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, LoaderCircle, LogOut, Menu, X } from "lucide-react";
 
 import { ThemeToggle } from "@/components/layout/theme-toggle";
@@ -254,33 +255,26 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
  * two badges cost one request between them rather than one each.
  */
 function NavBadge({ kind }: { kind: NonNullable<NavItem["badge"]> }) {
-  const [count, setCount] = React.useState<number | null>(null);
+  /*
+   The SAME query key the dashboard uses, so the two share one request.
 
-  React.useEffect(() => {
-    let cancelled = false;
+   Before react-query these were two independent effects, and every visit to the
+   panel fetched /admin/dashboard twice — once for the page and once for the
+   badges beside it.
+  */
+  const query = useQuery({
+    queryKey: ["/admin/dashboard"],
+    queryFn: () =>
+      adminFetch<{ pending_comments: number; unread_messages: number }>("/admin/dashboard"),
+  });
 
-    void (async () => {
-      try {
-        const stats = await adminFetch<{
-          pending_comments: number;
-          unread_messages: number;
-        }>("/admin/dashboard");
-        if (cancelled) return;
-        setCount(
-          kind === "pendingComments" ? stats.pending_comments : stats.unread_messages,
-        );
-      } catch {
-        // A badge is decoration. An editor without analytics:read gets a 403
-        // here, and that must not turn into an error state next to a link that
-        // works perfectly well.
-        if (!cancelled) setCount(null);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [kind]);
+  // A badge is decoration. An editor without analytics:read gets a 403 here, and
+  // that must not become an error state beside a link that works perfectly well.
+  const count = query.data
+    ? kind === "pendingComments"
+      ? query.data.pending_comments
+      : query.data.unread_messages
+    : null;
 
   if (!count) return null;
 

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import {
   FileText,
   FolderKanban,
@@ -34,30 +35,20 @@ type DashboardStats = {
 
 export function Dashboard() {
   const { account, can } = useAccount();
-  const [stats, setStats] = React.useState<DashboardStats | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  const query = useQuery({
+    queryKey: ["/admin/dashboard"],
+    queryFn: () => adminFetch<DashboardStats>("/admin/dashboard"),
+    // The one screen where refetching on focus is right: these are live counters,
+    // and a stale "3 awaiting moderation" is the number somebody acts on.
+    refetchOnWindowFocus: true,
+  });
 
-  React.useEffect(() => {
-    let cancelled = false;
-
-    void (async () => {
-      try {
-        const data = await adminFetch<DashboardStats>("/admin/dashboard");
-        if (!cancelled) setStats(data);
-      } catch (cause) {
-        if (cancelled) return;
-        setError(
-          cause instanceof AdminApiError && cause.isForbidden
-            ? "Your role does not include analytics access."
-            : "Could not load the dashboard.",
-        );
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const stats = query.data ?? null;
+  const error = query.error
+    ? query.error instanceof AdminApiError && query.error.isForbidden
+      ? "Your role does not include analytics access."
+      : "Could not load the dashboard."
+    : null;
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
