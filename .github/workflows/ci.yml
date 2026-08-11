@@ -173,34 +173,20 @@ jobs:
         run: pnpm --dir apps/web bundle:budget
 
   # ---------------------------------------------------------------------------
-  # The committed OpenAPI spec must match the code that generates it.
+  # NO openapi-drift JOB YET, AND THAT IS DELIBERATE.
+  #
+  # The first version of this file had one. It failed on the first run with
+  # `go: no such tool "swag"`, which turned out to be accurate rather than a
+  # configuration mistake: the OpenAPI pipeline does not exist. There is no swag
+  # tool directive in go.mod, no swaggo in go.sum, no apps/api/docs/swagger.json,
+  # nothing generated under packages/api-client/src, and zero //@Summary or
+  # //@Router annotations on any handler.
+  #
+  # A drift gate over a spec that was never generated cannot do anything except
+  # fail forever, and a permanently red check is worse than no check — people
+  # stop reading CI, and the failures that matter get lost with it.
+  #
+  # The job comes back in the same change that wires the pipeline up: add the
+  # swag v2 tool directive, annotate the endpoints, generate and commit the spec,
+  # codegen the client. `make openapi-check` is already written and waiting.
   # ---------------------------------------------------------------------------
-  openapi-drift:
-    name: OpenAPI — no drift
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: apps/api/go.mod
-          cache-dependency-path: apps/api/go.sum
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      - name: Regenerate spec and client, fail on any diff
-        # The spec is committed so packages/api-client can be generated from it and
-        # reviewed in PRs. A committed artefact that nobody regenerates becomes a
-        # lie quietly: handlers change, the spec does not, and the typed client
-        # keeps promising a shape the API stopped returning.
-        run: make openapi-check
