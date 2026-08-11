@@ -43,7 +43,6 @@ export function Timeline({ entries }: { entries: TimelineEntry[] }) {
         <div className="flex flex-col gap-10">
           <SectionHeading
             id="timeline-heading"
-            eyebrow="Trajectory"
             title="How I got here"
             description="Frontend Developer to Engineering Team Lead, with the education that ran alongside it."
           />

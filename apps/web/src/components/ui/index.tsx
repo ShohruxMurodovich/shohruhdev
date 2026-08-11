@@ -67,10 +67,23 @@ export function Section({
     <section
       id={id}
       aria-labelledby={labelledBy}
+      /*
+        Rhythm comes from the section-gap tokens, not from breakpoint jumps.
+
+        The previous values (py-16 sm:py-24) changed once, at 640px, so vertical
+        space was identical on a 700px-wide tablet and a 2560px display and then
+        snapped between them. The tokens are clamp()-based, so the gap scales with
+        the viewport continuously — which is what stops a page reading as cramped
+        on a large screen and bloated on a small one.
+
+        Defining it here rather than per section is the point: spacing set ad hoc
+        in each component is why the old page had a different gap above "Tech
+        stack" than above "Featured projects".
+      */
       className={cn(
-        spacing === "tight" && "py-12 sm:py-16",
-        spacing === "default" && "py-16 sm:py-24",
-        spacing === "loose" && "py-24 sm:py-32",
+        spacing === "tight" && "section-rhythm-sm",
+        spacing === "default" && "section-rhythm",
+        spacing === "loose" && "section-rhythm-lg",
         className,
       )}
     >

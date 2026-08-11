@@ -7,7 +7,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "Shohrux Abdullaev — Full-Stack Engineer",
+    default: "Shohrux Abdullaev · Full-Stack Engineer",
     // Applied to every child route's title, so no page has to repeat the suffix.
     template: "%s · Shohrux Abdullaev",
   },

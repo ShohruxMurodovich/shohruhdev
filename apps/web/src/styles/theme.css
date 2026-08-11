@@ -9,11 +9,11 @@
    at 100.0% of the saturation sRGB can physically represent there. It cannot be
    made more vivid on a dark background. Only lighter, which changes the colour.
 
-   Measured contrast against the real tokens (--background #030609, --card #0f1318):
+   Measured against the real surfaces (--background #06080b, --card #14171b):
 
-     #006295 as text on bg .......... 3.08:1   ✗ fails 4.5:1 for text
-     #006295 on card ................ 2.82:1   ✗ fails even the 3:1 non-text floor
-     white on #006295 fill .......... 6.60:1   ✓ AA
+     #006295 as text on bg .......... 3.03:1   ✗ fails 4.5:1 for text
+     #006295 on card ................ 2.71:1   ✗ fails even the 3:1 non-text floor
+     white on #006295 fill .......... 6.42:1   ✓ AA
 
    Note the disagreement between the first two rows, which is the real finding:
    against the page background the colour scrapes PAST the 3:1 non-text floor, and
@@ -21,15 +21,11 @@
    surface and illegal on the next — not a distinction any component can be
    trusted to make. And neither figure is anywhere near legible as text.
 
-   (These read 3.00 and 2.80 until Phase 4, when the playground's colour tool was
-   built and its test suite — which checks this maths against culori — measured
-   them properly. The conclusion did not change; the numbers did.)
-
    So the accent is split into THREE ROLES, each with a job:
 
-     --brand      fill only, white ink on top      → 6.60:1
-     --brand-fg   accent text, icons, links        → 7.45:1 bg / 6.84:1 card
-     --ring       focus rings, active borders      → 4.90:1  (needs 3.0)
+     --brand      fill only, white ink on top      → 6.42:1
+     --brand-fg   accent text, icons, links        → 7.32:1 bg / 6.55:1 card
+     --ring       focus rings, active borders      → 4.94:1  (needs 3.0)
 
    The brand hex is preserved exactly, as a fill — which is how Vercel and Linear
    actually use brand colour on dark. What was never going to work is #006295 as
@@ -37,6 +33,25 @@
 
    Every ratio in the comments below was computed, not estimated, and is asserted
    by tests/contrast.test.ts. Changing a value that breaks a threshold fails CI.
+
+   ── 2026 REDESIGN — WHAT MOVED AND WHAT DID NOT ──
+
+   Redesign-Overhaul with the brand preserved. The triad above is untouched. What
+   was rebuilt: the neutral ramp, the elevation ladder, type, radii, shadows,
+   motion, and the spatial rhythm.
+
+   1. NEUTRALS ARE MORE NEUTRAL. Chroma dropped from 0.012 to 0.007–0.011 and the
+      hue moved 248 → 250. The old greys carried enough blue to compete with the
+      accent; on a page whose only colour IS the accent, the greys must recede.
+   2. THE ELEVATION LADDER HAS REAL STEPS. Page #06080b → card #14171b is a wider
+      gap than the old #030609 → #0f1318, so a card reads as a card without
+      needing a border to prove it. That is what lets Section 4.4's "group with
+      space, not chrome" actually work here.
+   3. SHADOWS ARE ACTUALLY TINTED NOW. The previous file claimed in a comment that
+      its shadows were "tinted with the neutral hue instead of pure black" while
+      every value was literally oklch(0 0 0 / …). The comment was aspirational and
+      the code was not. Fixed below, and the claim is now true.
+   4. RADII ARE A LOCKED SYSTEM, not a spectrum to pick from. See the radius block.
 
    THREE TAILWIND v4 TRAPS THIS FILE AVOIDS
 
@@ -54,122 +69,196 @@
      Hue locked to 241.67 across the ramp. Chroma peaks mid-ramp because very
      light and very dark blues cannot hold high chroma in sRGB — forcing it
      produces a clipped, muddy colour. 800/900/950 are chroma-clamped to the
-     gamut boundary. */
+     gamut boundary.
+
+     UNCHANGED BY THE REDESIGN. 500, 600 and 700 are load-bearing: they are the
+     three roles, and the contrast test asserts 700 is exactly the brand hex. */
   --color-brand-50: oklch(0.972 0.014 241.67); /* #eef7ff */
   --color-brand-100: oklch(0.936 0.032 241.67); /* #d8edfe */
   --color-brand-200: oklch(0.878 0.058 241.67); /* #b6dcfa */
   --color-brand-300: oklch(0.806 0.086 241.67); /* #8dc7f3 */
-  --color-brand-400: oklch(0.735 0.106 241.67); /* #69b1e6 — 8.52:1 on bg */
-  --color-brand-500: oklch(
-    0.69 0.118 241.67
-  ); /* #50a4de — 7.45:1 on bg (AAA), 6.84:1 on card */
-  --color-brand-600: oklch(0.59 0.125 241.67); /* #2585c0 — 4.90:1 on bg */
-  --color-brand-700: oklch(0.475 0.112 241.67); /* #006295 — THE BRAND. white-on 6.60:1 */
+  --color-brand-400: oklch(0.735 0.106 241.67); /* #69b1e6 */
+  --color-brand-500: oklch(0.69 0.118 241.67); /* #50a4de — 7.32:1 bg, 6.55:1 card */
+  --color-brand-600: oklch(0.59 0.125 241.67); /* #2585c0 — 4.94:1 on bg */
+  --color-brand-700: oklch(0.475 0.112 241.67); /* #006295 — THE BRAND. white-on 6.42:1 */
   --color-brand-800: oklch(0.396 0.094 241.67); /* #004b74 */
   --color-brand-900: oklch(0.321 0.077 241.67); /* #003657 */
   --color-brand-950: oklch(0.236 0.057 241.67); /* #002037 */
 
   /* -------------------------------------------------------------- neutral
-     Hue 248 with a trace of chroma, so greys sit with the brand instead of
-     reading as a separate, colder palette. 50–300 use almost no chroma to stay
-     genuinely neutral where text lives. */
-  --color-neutral-50: oklch(0.985 0.004 248); /* #f8fafd */
-  --color-neutral-100: oklch(0.965 0.004 248); /* #f1f4f6 */
-  --color-neutral-200: oklch(0.925 0.004 248); /* #e4e6e9 */
-  --color-neutral-300: oklch(0.87 0.004 248); /* #d2d4d7 */
-  --color-neutral-400: oklch(0.72 0.012 248); /* #9fa5ac — 7.97:1 on bg */
-  --color-neutral-500: oklch(0.6 0.012 248); /* #7b8187 — 5.03:1 on bg */
-  --color-neutral-600: oklch(0.5 0.012 248); /* #5e646a — 3.31:1, control borders */
-  --color-neutral-700: oklch(0.38 0.012 248); /* #3d4349 */
-  --color-neutral-800: oklch(0.275 0.012 248); /* #23282d — 1.33:1, decorative only */
-  --color-neutral-900: oklch(0.185 0.012 248); /* #0f1318 */
-  --color-neutral-925: oklch(0.15 0.012 248); /* #070c10 */
-  --color-neutral-950: oklch(0.118 0.012 248); /* #030609 */
+     Hue 250, chroma 0.007–0.011. Deliberately LOWER chroma than the palette it
+     replaces: the accent is the only colour on the page, and greys carrying
+     visible blue argue with it. Kept marginally above zero so the greys sit in
+     the same family as the brand rather than reading as a separate cold slab —
+     a true 0-chroma grey next to a blue accent looks like two design systems.
+
+     One neutral family for the whole project. No warm greys anywhere. */
+  --color-neutral-50: oklch(0.985 0.003 250); /* #f9fafb */
+  --color-neutral-100: oklch(0.968 0.003 250); /* #f3f4f6 */
+  --color-neutral-200: oklch(0.928 0.004 250); /* #e5e7ea */
+  --color-neutral-300: oklch(0.872 0.004 250); /* #d3d5d9 */
+  --color-neutral-400: oklch(0.745 0.01 250); /* #a5abb3 — 8.84:1 on bg */
+  --color-neutral-500: oklch(0.632 0.01 250); /* #82888f — 5.77:1 on bg */
+  --color-neutral-600: oklch(0.535 0.011 250); /* #6a7078 — 3.88:1, control borders */
+  --color-neutral-700: oklch(0.365 0.009 250); /* #43474d */
+  --color-neutral-800: oklch(0.29 0.009 250); /* #31353a — 1.42:1, decorative only */
+  --color-neutral-900: oklch(0.205 0.008 250); /* #14171b — card */
+  --color-neutral-925: oklch(0.172 0.007 250); /* #0e1013 — section */
+  --color-neutral-950: oklch(0.135 0.007 250); /* #06080b — page */
+  --color-neutral-975: oklch(0.108 0.007 250); /* #030406 — wells */
 
   /* --------------------------------------------------------------- status
      Each has a TEXT variant (legible on dark) and a FILL variant (white ink on
      top passes AA). These are genuinely different colours, and conflating them
-     is the most common status-colour bug: #ea6a64 is a fine danger *text*
-     colour at 6.36:1, but white on it is only 3.41:1 — so a solid destructive
-     button must use the darker fill. */
-  --color-success-text: oklch(0.74 0.16 152); /* #4ac777 — 9.17:1 on bg */
-  --color-success-fill: oklch(0.52 0.17 152); /* #008231 — white-on 4.96:1 */
-  --color-warning-text: oklch(0.8 0.16 78); /* #f5af20 — 10.41:1 on bg */
-  --color-warning-fill: oklch(0.56 0.17 78); /* #a96200 — white-on 4.74:1 */
-  --color-danger-text: oklch(0.68 0.16 25); /* #ea6a64 — 6.36:1 on bg */
-  --color-danger-fill: oklch(0.505 0.17 25); /* #b12c2e — white-on 6.42:1 */
-  --color-info-text: oklch(0.72 0.16 236); /* #00b2fa — 8.25:1 on bg */
-  --color-info-fill: oklch(0.53 0.17 236); /* #0075bf — white-on 4.89:1 */
+     is the most common status-colour bug: the danger TEXT colour is fine at
+     6.98:1, but white on it is only 2.87:1 — so a solid destructive button must
+     use the darker fill.
+
+     Text variants lifted slightly in the redesign to hold AA against the new,
+     lighter card surface. */
+  --color-success-text: oklch(0.76 0.16 152); /* #4ecd7c — 9.93:1 bg, 8.88:1 card */
+  --color-success-fill: oklch(0.52 0.17 152); /* #008231 — white-on 5.01:1 */
+  --color-warning-text: oklch(0.82 0.16 78); /* #ffb733 — 11.25:1 bg, 10.07:1 card */
+  --color-warning-fill: oklch(0.56 0.17 78); /* #a96200 — white-on 4.76:1 */
+  --color-danger-text: oklch(0.7 0.16 25); /* #f0736c — 6.98:1 bg, 6.24:1 card */
+  --color-danger-fill: oklch(0.505 0.17 25); /* #b12c2e — white-on 6.41:1 */
+  --color-info-text: oklch(0.74 0.16 236); /* #16b8ff — 8.88:1 bg, 7.95:1 card */
+  --color-info-fill: oklch(0.53 0.17 236); /* #0075bf — white-on 4.97:1 */
 
   /* ----------------------------------------------------------- typography
-     Inter for UI, JetBrains Mono for the terminal and code. next/font injects
-     the --font-* variables in layout.tsx; the fallback stacks matter because
-     they render during the swap. */
+     Geist for UI and display, JetBrains Mono for the terminal and code.
+
+     WHY GEIST AND NOT INTER. Inter is the default every AI-built developer site
+     reaches for, and on a page whose whole argument is "this person has taste"
+     the default face is a liability. Geist is drawn for interface and product
+     surfaces, has a genuinely tighter display fit at large sizes, and reads as
+     deliberate rather than as the thing you get when you do not choose.
+
+     WHY JETBRAINS MONO STAYS. The terminal's neofetch renders ASCII art beside a
+     fixed column of facts, and a 76-character line wrapping once already broke
+     that alignment in Phase 5. Any mono swap re-opens that, and it cannot be
+     re-verified without a running API. Not worth the risk for a face nobody
+     will consciously notice — and JetBrains Mono is a good pairing regardless.
+
+     next/font injects the --font-* variables in layout.tsx; the fallback stacks
+     matter because they render during the swap. */
   --font-sans:
-    var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    var(--font-geist), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono:
     var(--font-jetbrains-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   /* A fluid type scale. clamp() rather than breakpoint jumps so headings scale
-     smoothly instead of snapping at 768px. */
+     smoothly instead of snapping at 768px.
+
+     Rebuilt on a firmer ratio than before: the small end is unchanged because
+     body copy was already right, and the display end climbs harder so a hero can
+     carry a 3–5 word headline at real size. 7xl is new and exists for exactly
+     that. Section 4.7's rule still governs which one a hero may use — a 4-line
+     headline is a font-size error, so long headlines step DOWN this scale. */
   --text-2xs: 0.6875rem; /* 11px — badges, table meta */
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-lg: 1.125rem;
   --text-xl: 1.25rem;
-  --text-2xl: clamp(1.5rem, 1.35rem + 0.75vw, 1.875rem);
-  --text-3xl: clamp(1.875rem, 1.6rem + 1.375vw, 2.5rem);
-  --text-4xl: clamp(2.25rem, 1.8rem + 2.25vw, 3.25rem);
-  --text-5xl: clamp(2.75rem, 2rem + 3.75vw, 4.5rem);
-  --text-6xl: clamp(3.25rem, 2.1rem + 5.75vw, 6rem);
+  --text-2xl: clamp(1.5rem, 1.34rem + 0.8vw, 2rem);
+  --text-3xl: clamp(1.875rem, 1.6rem + 1.4vw, 2.75rem);
+  --text-4xl: clamp(2.25rem, 1.78rem + 2.4vw, 3.75rem);
+  --text-5xl: clamp(2.75rem, 1.95rem + 4vw, 5rem);
+  --text-6xl: clamp(3.25rem, 2.05rem + 6vw, 6.5rem);
+  --text-7xl: clamp(3.75rem, 2.1rem + 8.25vw, 8rem);
 
-  --leading-tight: 1.15;
-  --leading-snug: 1.3;
+  --leading-tight: 1.08;
+  --leading-snug: 1.28;
   --leading-normal: 1.55;
-  --leading-relaxed: 1.7;
+  --leading-relaxed: 1.72;
 
   /* Negative tracking on large text only. Display type set at default tracking
-     looks loose; body text set tight looks cramped. */
-  --tracking-tighter: -0.03em;
-  --tracking-tight: -0.015em;
+     looks loose; body text set tight looks cramped. Geist runs slightly wider
+     than Inter at display sizes, so the tight end goes further than before. */
+  --tracking-tighter: -0.04em;
+  --tracking-tight: -0.022em;
   --tracking-normal: 0;
   --tracking-wide: 0.02em;
   --tracking-widest: 0.08em;
 
-  /* ---------------------------------------------------------------- radius */
-  --radius-xs: 0.25rem;
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-  --radius-xl: 1rem;
-  --radius-2xl: 1.25rem;
-  --radius-3xl: 1.75rem;
+  /* ---------------------------------------------------------------- radius
+     SHAPE CONSISTENCY LOCK.
+
+     The rule, and it is not negotiable per-component:
+
+       controls (button, input, select, tab) ....... --radius-control  10px
+       surfaces (card, panel, popover, dialog) ..... --radius-surface  14px
+       wells    (code block, inset, well) .......... --radius-well     12px
+       pills    (badge, tag, avatar, chip) ......... --radius-pill     full
+
+     Round buttons in a square layout — or three different card radii down one
+     page — is the single most common reason a competent layout still reads as
+     amateur. Naming the radii after their JOB rather than their size is what
+     makes the rule enforceable: `rounded-surface` is checkable in review,
+     `rounded-lg` is a guess.
+
+     The numeric scale below is retained because ~56 components already use
+     `rounded-lg` and friends, and it has been RETUNED so those components move
+     to the new shape language without being individually edited. lg is the card
+     radius and md is the control radius, which is what they were mostly being
+     used for anyway. */
+  --radius-xs: 0.3125rem; /* 5px */
+  --radius-sm: 0.5rem; /* 8px */
+  --radius-md: 0.625rem; /* 10px — controls */
+  --radius-lg: 0.875rem; /* 14px — surfaces */
+  --radius-xl: 1.125rem; /* 18px */
+  --radius-2xl: 1.5rem; /* 24px */
+  --radius-3xl: 2rem; /* 32px */
+
+  --radius-control: 0.625rem;
+  --radius-surface: 0.875rem;
+  --radius-well: 0.75rem;
+  --radius-pill: 9999px;
 
   /* ---------------------------------------------------------------- shadow
-     Layered rather than single-blur, and tinted with the neutral hue instead of
-     pure black. Pure-black shadows on a dark background read as grey smudges;
-     a hue-matched shadow reads as depth. */
-  --shadow-xs: 0 1px 2px 0 oklch(0 0 0 / 0.28);
-  --shadow-sm: 0 1px 3px 0 oklch(0 0 0 / 0.3), 0 1px 2px -1px oklch(0 0 0 / 0.26);
-  --shadow-md: 0 4px 8px -2px oklch(0 0 0 / 0.32), 0 2px 4px -2px oklch(0 0 0 / 0.24);
-  --shadow-lg: 0 12px 20px -6px oklch(0 0 0 / 0.36), 0 4px 8px -4px oklch(0 0 0 / 0.26);
-  --shadow-xl: 0 24px 40px -12px oklch(0 0 0 / 0.44), 0 8px 16px -8px oklch(0 0 0 / 0.3);
+     Layered rather than single-blur, and GENUINELY tinted to the neutral hue.
+
+     The file this replaces carried a comment saying exactly that while every
+     value was oklch(0 0 0 / …) — pure black. On a dark, slightly-blue surface a
+     pure-black shadow desaturates whatever it falls across and reads as a grey
+     smudge rather than as depth. These are hue-250 shadows, which is the same
+     family as every surface they land on. */
+  --shadow-xs: 0 1px 2px 0 oklch(0.09 0.008 250 / 0.4);
+  --shadow-sm:
+    0 1px 3px 0 oklch(0.09 0.008 250 / 0.44), 0 1px 2px -1px oklch(0.09 0.008 250 / 0.38);
+  --shadow-md:
+    0 4px 10px -2px oklch(0.08 0.008 250 / 0.46), 0 2px 5px -2px oklch(0.08 0.008 250 / 0.36);
+  --shadow-lg:
+    0 14px 26px -8px oklch(0.07 0.008 250 / 0.5), 0 5px 10px -5px oklch(0.07 0.008 250 / 0.38);
+  --shadow-xl:
+    0 28px 48px -14px oklch(0.06 0.008 250 / 0.58), 0 10px 20px -10px oklch(0.06 0.008 250 / 0.42);
+
   /* Brand glow for the primary CTA. Subtle — a strong glow reads as a 2010s
      button, not a 2026 one. */
-  --shadow-brand: 0 8px 28px -8px oklch(0.475 0.112 241.67 / 0.5);
+  --shadow-brand: 0 10px 30px -10px oklch(0.475 0.112 241.67 / 0.55);
+
+  /* A hairline highlight along the top edge of raised surfaces. This is the
+     detail that makes a card look lit rather than pasted: real objects catch
+     light on the edge facing it. Applied via .surface-raised in utilities.css. */
+  --shadow-edge: inset 0 1px 0 0 oklch(1 0 0 / 0.055);
 
   /* ------------------------------------------------------------- animation
      Tailwind v4 has no --duration-* or --ease-* theme namespace, so these are
      plain custom properties consumed by the utilities in utilities.css and
      mirrored in lib/motion/tokens.ts. Keeping both in sync matters: a CSS
      transition and a Motion animation on the same element must agree, or the
-     handoff visibly stutters. */
-  --dur-instant: 80ms;
-  --dur-fast: 140ms;
-  --dur-base: 220ms;
-  --dur-slow: 340ms;
-  --dur-slower: 520ms;
+     handoff visibly stutters.
+
+     MOTION_INTENSITY 6. Durations tightened at the fast end — interface feedback
+     under ~150ms feels instant, and anything slower on a hover reads as lag —
+     while entrances got marginally longer so scroll reveals can actually be
+     seen. Every one of these is wrapped by prefers-reduced-motion in base.css. */
+  --dur-instant: 70ms;
+  --dur-fast: 130ms;
+  --dur-base: 210ms;
+  --dur-slow: 330ms;
+  --dur-slower: 560ms;
 
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
@@ -177,10 +266,18 @@
   /* A restrained overshoot for entrances. Anything bouncier looks toy-like. */
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
 
-  /* ----------------------------------------------------------------- layout */
+  /* ----------------------------------------------------------------- layout
+     VISUAL_DENSITY 4 — airy, but not a gallery. The section rhythm below is the
+     redesign's main spatial lever: vertical space between sections is what makes
+     a page feel considered, and it was previously set ad hoc per component,
+     which is why the old page rhythm drifted between sections. */
   --container-content: 44rem; /* prose measure — ~72ch, the readable maximum */
   --container-page: 80rem;
   --container-wide: 90rem;
+
+  --section-gap-sm: clamp(3.5rem, 2.6rem + 4.5vw, 6rem);
+  --section-gap: clamp(5rem, 3.4rem + 8vw, 9rem);
+  --section-gap-lg: clamp(6.5rem, 4rem + 12.5vw, 13rem);
 
   --header-height: 3.75rem;
 }
@@ -191,48 +288,53 @@
    Declared on :root rather than under .dark, so the dark palette applies before
    any JavaScript runs. next-themes adds the class on hydration; if the default
    lived under .dark there would be a white flash on every cold load.
+
+   PAGE THEME LOCK: one theme for the whole page. Sections tint within a family
+   (--background next to --surface) and never invert.
    ========================================================================== */
 
 :root {
   color-scheme: dark;
 
-  /* surfaces, ascending in elevation */
-  --background: oklch(0.118 0.012 248); /* #030609 — page */
-  --surface: oklch(0.15 0.012 248); /* #070c10 — sections */
-  --card: oklch(0.185 0.012 248); /* #0f1318 — cards */
-  --card-hover: oklch(0.215 0.012 248);
-  --popover: oklch(0.2 0.012 248);
-  --inset: oklch(0.1 0.012 248); /* wells, code blocks */
+  /* surfaces, ascending in elevation.
+     The steps are wider than the palette this replaces so elevation is legible
+     without a border doing the work. */
+  --background: oklch(0.135 0.007 250); /* #06080b — page */
+  --surface: oklch(0.172 0.007 250); /* #0e1013 — sections */
+  --card: oklch(0.205 0.008 250); /* #14171b — cards */
+  --card-hover: oklch(0.242 0.008 250); /* #1d2023 */
+  --popover: oklch(0.225 0.008 250); /* #191c1f */
+  --inset: oklch(0.108 0.007 250); /* #030406 — wells, code blocks */
 
   /* text */
-  --foreground: oklch(0.965 0.004 248); /* #f1f4f6 — 17.9:1 */
-  --muted-foreground: oklch(0.72 0.012 248); /* #9fa5ac — 7.97:1 */
+  --foreground: oklch(0.97 0.003 250); /* 18.35:1 */
+  --muted-foreground: oklch(0.745 0.01 250); /* 8.84:1 bg, 7.91:1 card */
   /* Subtle text still clears 4.5:1. Most dark systems put "subtle" at ~3.5:1
      and quietly fail AA on every caption and timestamp on the page. */
-  --subtle-foreground: oklch(0.6 0.012 248); /* #7b8187 — 5.03:1 */
+  --subtle-foreground: oklch(0.632 0.01 250); /* 5.77:1 bg, 5.16:1 card */
 
   /* borders — TWO tokens, and the distinction is a WCAG requirement.
      1.4.11 exempts purely decorative separators but NOT the boundary of a
-     control. --border at 1.33:1 is legal for a divider and illegal for an
+     control. --border at 1.42:1 is legal for a divider and illegal for an
      input outline. Conflating them is the single most common dark-mode
      accessibility failure. */
-  --border: oklch(0.275 0.012 248); /* #23282d — 1.33:1, decorative ONLY */
-  --border-strong: oklch(0.34 0.012 248);
-  --border-control: oklch(0.5 0.012 248); /* #5e646a — 3.30:1, inputs & controls */
+  --border: oklch(0.29 0.009 250); /* 1.42:1, decorative ONLY */
+  --border-strong: oklch(0.365 0.009 250);
+  --border-control: oklch(0.535 0.011 250); /* 3.88:1 bg, 3.47:1 card */
 
-  /* brand roles — the three-way split */
+  /* brand roles — the three-way split, unchanged by the redesign */
   --brand: var(--color-brand-700); /* #006295, FILL only */
   --brand-hover: oklch(0.52 0.118 241.67);
   --brand-active: oklch(0.43 0.104 241.67);
-  --brand-foreground: oklch(0.99 0.002 248); /* ink on brand fill — 6.60:1 */
-  /* AAA (7.45:1) on the page background; comfortable AA on elevated surfaces
-     (6.84:1 card, 6.62:1 popover). AAA everywhere is not reachable at this hue
+  --brand-foreground: oklch(0.99 0.002 250); /* ink on brand fill — 6.42:1 */
+  /* AAA (7.32:1) on the page background; comfortable AA on elevated surfaces
+     (6.55:1 card, 6.25:1 popover). AAA everywhere is not reachable at this hue
      without lightening past the point where it stops reading as the brand. */
   --brand-fg: var(--color-brand-500); /* #50a4de, accent TEXT */
   --brand-subtle: oklch(0.475 0.112 241.67 / 0.16); /* tinted badge surface */
   --brand-border: oklch(0.475 0.112 241.67 / 0.4);
 
-  --ring: var(--color-brand-600); /* #2585c0 — 4.90:1, focus rings */
+  --ring: var(--color-brand-600); /* 4.94:1, focus rings */
 
   /* shadcn compatibility.
      --accent stays NEUTRAL. shadcn treats it as a hover surface, so pointing it
@@ -240,14 +342,14 @@
      turn blue. */
   --primary: var(--brand);
   --primary-foreground: var(--brand-foreground);
-  --secondary: oklch(0.24 0.012 248);
+  --secondary: oklch(0.258 0.008 250);
   --secondary-foreground: var(--foreground);
-  --accent: oklch(0.24 0.012 248);
+  --accent: oklch(0.258 0.008 250);
   --accent-foreground: var(--foreground);
-  --muted: oklch(0.215 0.012 248);
+  --muted: oklch(0.235 0.008 250);
   --input: var(--border-control);
   --destructive: var(--color-danger-fill);
-  --destructive-foreground: oklch(0.99 0.002 248);
+  --destructive-foreground: oklch(0.99 0.002 250);
 
   /* status */
   --success: var(--color-success-text);
@@ -259,22 +361,24 @@
   --info: var(--color-info-text);
   --info-fill: var(--color-info-fill);
 
-  /* glass. 72% card over bg keeps --foreground at 17.4:1 and --brand-fg at
-     6.92:1, so the header stays fully legible over any scrolled content. */
-  --glass-bg: oklch(0.185 0.012 248 / 0.72);
-  --glass-border: oklch(0.9 0.004 248 / 0.08);
-  --glass-blur: 12px;
+  /* glass. 72% card over bg composites to rgb(17 19 22), which keeps
+     --foreground at 17.06:1 and --brand-fg at 6.80:1 — so the header stays
+     fully legible over any scrolled content. Section 5 requires a solid
+     fallback under prefers-reduced-transparency; base.css provides it. */
+  --glass-bg: oklch(0.205 0.008 250 / 0.72);
+  --glass-border: oklch(0.9 0.003 250 / 0.09);
+  --glass-blur: 14px;
 
   /* chart series, chosen to stay distinguishable under deuteranopia and
      protanopia — a five-series palette of blues and greens is useless to ~8% of
      men. Hue spacing does the work, not just lightness. */
   --chart-1: var(--color-brand-500);
-  --chart-2: oklch(0.74 0.16 152);
-  --chart-3: oklch(0.8 0.16 78);
-  --chart-4: oklch(0.7 0.17 320);
-  --chart-5: oklch(0.68 0.16 25);
+  --chart-2: oklch(0.76 0.16 152);
+  --chart-3: oklch(0.82 0.16 78);
+  --chart-4: oklch(0.72 0.17 320);
+  --chart-5: oklch(0.7 0.16 25);
 
-  --selection-bg: oklch(0.475 0.112 241.67 / 0.4);
+  --selection-bg: oklch(0.475 0.112 241.67 / 0.42);
   --selection-fg: var(--foreground);
 }
 
@@ -290,22 +394,22 @@
   color-scheme: light;
 
   --background: oklch(1 0 0);
-  --surface: oklch(0.985 0.004 248);
+  --surface: oklch(0.982 0.003 250);
   --card: oklch(1 0 0);
-  --card-hover: oklch(0.985 0.004 248);
+  --card-hover: oklch(0.982 0.003 250);
   --popover: oklch(1 0 0);
-  --inset: oklch(0.965 0.004 248);
+  --inset: oklch(0.962 0.004 250);
 
-  --foreground: oklch(0.185 0.012 248); /* 16.4:1 on white */
-  --muted-foreground: oklch(0.38 0.012 248); /* #3d4349 — 10.01:1 */
-  --subtle-foreground: oklch(0.5 0.012 248); /* 6.4:1 */
+  --foreground: oklch(0.195 0.012 250); /* 18.28:1 on white */
+  --muted-foreground: oklch(0.395 0.012 250); /* 9.39:1 white, 8.92:1 surface */
+  --subtle-foreground: oklch(0.505 0.012 250); /* 5.86:1 white, 5.57:1 surface */
 
-  --border: oklch(0.9 0.004 248);
-  --border-strong: oklch(0.84 0.004 248);
-  /* Computed, not guessed: the binding constraint is --surface (#f8fafd), not
-     pure white — a grey has LESS contrast against a near-white than against
-     white, so checking only against #fff passes a border that fails in situ. */
-  --border-control: oklch(0.64 0.01 248); /* #888d92 — 3.35:1 white, 3.20:1 surface */
+  --border: oklch(0.905 0.004 250); /* 1.33:1, decorative ONLY */
+  --border-strong: oklch(0.845 0.004 250);
+  /* Computed, not guessed: the binding constraint is --surface, not pure white —
+     a grey has LESS contrast against a near-white than against white, so
+     checking only against #fff passes a border that fails in situ. */
+  --border-control: oklch(0.635 0.01 250); /* 3.43:1 white, 3.25:1 surface */
 
   --brand: var(--color-brand-700);
   --brand-hover: oklch(0.42 0.106 241.67);
@@ -319,30 +423,42 @@
 
   --primary: var(--brand);
   --primary-foreground: var(--brand-foreground);
-  --secondary: oklch(0.955 0.004 248);
+  --secondary: oklch(0.958 0.003 250);
   --secondary-foreground: var(--foreground);
-  --accent: oklch(0.955 0.004 248);
+  --accent: oklch(0.958 0.003 250);
   --accent-foreground: var(--foreground);
-  --muted: oklch(0.965 0.004 248);
+  --muted: oklch(0.968 0.003 250);
   --input: var(--border-control);
 
-  /* Status text darkens in light mode: #4ac777 is 9.17:1 on black and only
-     1.9:1 on white. Status colours are not reusable across modes. */
+  /* Status text darkens in light mode: the dark-mode success green is 9.93:1 on
+     black and under 2:1 on white. Status colours are not reusable across modes. */
   --success: oklch(0.46 0.15 152);
   --warning: oklch(0.5 0.14 78);
   --danger: oklch(0.5 0.17 25);
   --info: oklch(0.5 0.16 236);
 
-  --glass-bg: oklch(1 0 0 / 0.78);
-  --glass-border: oklch(0.2 0.012 248 / 0.08);
+  --glass-bg: oklch(1 0 0 / 0.8);
+  --glass-border: oklch(0.2 0.012 250 / 0.09);
 
-  --shadow-brand: 0 8px 28px -10px oklch(0.475 0.112 241.67 / 0.32);
+  /* Light-mode shadows are tinted the same hue but far weaker. A dark-mode
+     shadow value reused on white reads as dirt. */
+  --shadow-xs: 0 1px 2px 0 oklch(0.35 0.02 250 / 0.07);
+  --shadow-sm:
+    0 1px 3px 0 oklch(0.35 0.02 250 / 0.09), 0 1px 2px -1px oklch(0.35 0.02 250 / 0.07);
+  --shadow-md:
+    0 4px 10px -2px oklch(0.35 0.02 250 / 0.1), 0 2px 5px -2px oklch(0.35 0.02 250 / 0.07);
+  --shadow-lg:
+    0 14px 26px -8px oklch(0.35 0.02 250 / 0.12), 0 5px 10px -5px oklch(0.35 0.02 250 / 0.08);
+  --shadow-xl:
+    0 28px 48px -14px oklch(0.35 0.02 250 / 0.14), 0 10px 20px -10px oklch(0.35 0.02 250 / 0.1);
+  --shadow-brand: 0 10px 30px -12px oklch(0.475 0.112 241.67 / 0.34);
+  --shadow-edge: inset 0 1px 0 0 oklch(1 0 0 / 0.9);
 
   --selection-bg: oklch(0.475 0.112 241.67 / 0.2);
   /* Declared explicitly rather than inherited. var(--foreground) from :root
      would resolve correctly through the cascade, but stating it here makes the
-     light-mode pairing checkable in isolation. 13.68:1 composited. */
-  --selection-fg: oklch(0.185 0.012 248);
+     light-mode pairing checkable in isolation. */
+  --selection-fg: oklch(0.195 0.012 250);
 }
 
 /* ==========================================================================

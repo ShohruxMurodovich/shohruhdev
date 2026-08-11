@@ -8,7 +8,7 @@ import { getLatestPosts, getProfile, getProjects, getStats } from "@/lib/api/que
 export const metadata: Metadata = {
   title: "Terminal",
   description:
-    "A working shell over this site's content. ls, cd, cat, neofetch — with history, Tab completion, and a Tab key that is not a keyboard trap.",
+    "A working shell over this site's content. ls, cd, cat, neofetch, with history, Tab completion, and a Tab key that is not a keyboard trap.",
   alternates: { canonical: "/terminal" },
 };
 

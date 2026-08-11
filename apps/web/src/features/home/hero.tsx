@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, MapPin } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Container } from "@/components/ui";
 import { buttonClass } from "@/components/ui/button";
 import { SocialLinks } from "@/components/layout/social-links";
@@ -28,7 +28,6 @@ export function Hero({ profile }: { profile: Profile }) {
   );
   const subhead = setting(settings, SETTINGS.heroSubhead);
   const availability = setting(settings, SETTINGS.heroAvailability);
-  const location = setting(settings, SETTINGS.contactLocation);
   const words = settingList(settings, SETTINGS.heroTypingWords, ["Full-Stack Engineer"]);
 
   const primaryLinks = profile.social_links.filter((link) => link.primary);
@@ -58,9 +57,22 @@ export function Hero({ profile }: { profile: Profile }) {
           )}
 
           <div className="flex flex-col gap-5">
+            {/*
+              Sized DOWN one rung in the redesign, and the measure widened.
+
+              The rebuilt type scale is larger at the display end — the new
+              --text-5xl (max 5rem) is close to what --text-6xl used to be — so
+              keeping `lg:text-6xl` here would have grown the headline to ~104px
+              without anyone choosing that. At that size the default seven-word
+              headline runs to three lines in a 3xl measure, and the rule is two.
+
+              Widening to max-w-4xl buys roughly four more characters per line,
+              which is what keeps a headline of this length at two. `text-balance`
+              then evens them out rather than leaving one word stranded.
+            */}
             <h1
               id="hero-heading"
-              className="max-w-3xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-foreground sm:text-5xl lg:text-6xl"
+              className="max-w-4xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-foreground sm:text-5xl"
             >
               {headline}
             </h1>
@@ -99,17 +111,28 @@ export function Hero({ profile }: { profile: Profile }) {
             </Link>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 pt-2">
-            {location && (
-              <p className="inline-flex items-center gap-1.5 text-sm text-subtle-foreground">
-                <MapPin aria-hidden className="size-3.5" />
-                {location}
-              </p>
-            )}
-            {primaryLinks.length > 0 && (
+          {/*
+            The location line used to sit here, under the CTAs.
+
+            A hero is one moment: value prop, then the primary action. Anything
+            appended below the buttons is a micro-strip that dilutes both, and
+            this hero was already carrying four text elements above them (the
+            availability pill, the headline, the typing line and the subhead) —
+            which is the whole budget.
+
+            Nothing was lost. The location renders in the site footer on every
+            page, and again on /contact and /resume, which are where somebody
+            looking for it actually goes.
+
+            The social links stay: they are navigation, not another line of prose,
+            and on a portfolio "where else can I see this person's work" is a
+            legitimate hero affordance.
+          */}
+          {primaryLinks.length > 0 && (
+            <div className="flex flex-wrap items-center gap-4 pt-2">
               <SocialLinks links={primaryLinks} variant="icons" />
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </Container>
     </section>

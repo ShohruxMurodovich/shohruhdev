@@ -36,7 +36,7 @@ export async function generateMetadata({
     keywords: tool.keywords,
     alternates: { canonical: `/playground/${tool.slug}` },
     openGraph: {
-      title: `${tool.name} — shohruhdev.uz`,
+      title: `${tool.name} · shohruhdev.uz`,
       description: tool.description,
       url: `/playground/${tool.slug}`,
       type: "website",

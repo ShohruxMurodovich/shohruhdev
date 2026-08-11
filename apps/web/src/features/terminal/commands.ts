@@ -142,7 +142,7 @@ const help: Command = {
 
     return {
       lines: [
-        text("Commands — Tab completes, ↑/↓ walks history.", "muted"),
+        text("Commands · Tab completes, ↑/↓ walks history.", "muted"),
         blank(),
         ...visible.map((command) => row(command.name, command.summary, width)),
         blank(),

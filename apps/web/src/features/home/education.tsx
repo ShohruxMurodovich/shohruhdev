@@ -26,7 +26,6 @@ export function Education({
         <div className="flex flex-col gap-10">
           <SectionHeading
             id="education-heading"
-            eyebrow="Background"
             title="Education & languages"
           />
 

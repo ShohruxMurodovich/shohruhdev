@@ -19,7 +19,6 @@ export function FeaturedProjects({ projects }: { projects: ProjectCardData[] }) 
           <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
             <SectionHeading
               id="featured-heading"
-              eyebrow="Selected work"
               title="Systems that shipped"
               description="Each one states the problem it solved and the numbers it moved."
             />

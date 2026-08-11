@@ -23,7 +23,6 @@ export function TechStack({ groups }: { groups: SkillGroup[] }) {
         <div className="flex flex-col gap-10">
           <SectionHeading
             id="stack-heading"
-            eyebrow="Toolkit"
             title="What I build with"
             description="Grouped as the work groups it. The Data / AI row is the differentiator — LLM tooling that shipped into a production CRM, not a side project."
           />

@@ -179,6 +179,9 @@ asserts the module exports nothing that accepts MDX as a string.
   were all driven successfully in a real browser. The exact mismatching node is
   unidentified because the dev server, which prints the diff, hangs on this machine.
   It costs a client re-render, not correctness. Worth fixing in Phase 7.
+  *(Correction, Phase 7: the dev server does not hang and compiles fine. Requests
+  stall because the `(site)` layout fetches `/api/v1/profile` and the API was not
+  running. See Phase 7.)*
 - It also cost time here: the duplicate filter bar it produces in the DOM
   (React's streaming buffer under `<div hidden id="S:0">`) made the filters *look*
   broken, and the first diagnosis — "the filter island does not hydrate" — was wrong.
@@ -318,15 +321,207 @@ The banner and chrome still server-render, so the page has content for a crawler
 
 ---
 
-## Phase 6 — Admin ⬜
+## Phase 6 — Admin ✅
 
-Auth guard, `defineResource` collapsing 13 screens into 13 config files, Tiptap editor, MinIO presigned uploads with progress, draft/publish, RBAC, analytics dashboard over WebSocket.
+- ✅ **6a** — authentication: bcrypt cost 12, refresh rotation with family-wide reuse detection, Redis JTI denylist, admin bootstrap
+- ✅ **6b** — admin API: 75 endpoints, media content verification, RBAC on every route
+- ✅ **6c** — admin shell: `proxy.ts` guard, in-memory access token, RBAC-aware navigation
+- ✅ **6d** — `defineResource`: **18** resources reduced to one table and one form
+- ✅ MinIO presigned uploads with real progress via `XMLHttpRequest`
+- ✅ Draft/publish, reorder UI, analytics dashboard
+
+### Two decisions that departed from the plan
+
+**Tiptap was dropped.** Database posts are stored as Markdown and rendered through a
+sanitising rehype chain, so a rich-text editor would mean round-tripping Markdown
+through ProseMirror on every load and save — lossy for GFM tables, footnotes and raw
+autolinks — and its canvas would still only *approximate* the published page. Instead
+the preview calls the site's own renderer through a Server Action, so what the editor
+shows is what ships because it is the same function.
+
+That action returns a **hast tree, not React elements**. Returning elements fails with
+`Could not find the module ".../code-block.tsx#CodeBlock" in the React Client Manifest`:
+a Server Action can return elements, but every Client Component in the returned tree
+must be in *that action's* client manifest, and these are registered for the routes
+that render them. The split follows the trust boundary instead — the server parses,
+sanitises and highlights; the client maps tag names to components it already has.
+
+**Verified, not asserted:**
+
+| Check | Result |
+|---|---|
+| Refresh-token replay | both rows of the family revoked, confirmed in Postgres |
+| Signed-out access token | refused while still cryptographically valid |
+| `alg=none` | rejected in four spellings |
+| Timing equaliser | **mutation-tested** — deleting `auth.VerifyDummy` dropped the unknown-email path from 265 ms to 42 ns, and the test caught it |
+| HTML document declared `image/png` | refused, row purged from Postgres *and* object deleted from MinIO |
+| Editor role | 403 on users, settings, dashboard and purge |
+| `<script>` in the admin Markdown preview | rendered as literal text; zero script elements |
+
+**Bugs found and fixed during this phase:**
+
+| Bug | Why it mattered |
+|---|---|
+| **`char(n)` is blank-padded** | `''` stores as N spaces, and bpchar comparison ignores trailing spaces *inside SQL* while the Go driver returns the padded string. `checksum != ""` was therefore true for fresh rows, so `CompleteUpload` took its already-verified early return and never sniffed the content — the entire upload security boundary was bypassed. Found because a test upload reported `width 0, height 0`. Fixed by migrating six columns to `text` |
+| `ErrLastAdmin` returned 500 | An unmapped sentinel told the admin "an unexpected error occurred" when deleting the last administrator. Fixed with a `domain.PublicMessage` opt-in so useful text survives the canned per-category message |
+| Testimonials could never be published | `is_published` gated display and defaulted false correctly, but `TestimonialInput` never carried it |
+| `AdminSystem` was never wired | A nil handler pointer is neither a compile nor a registration error: Go takes a method value on a nil pointer happily, so the route registered, the server started, every probe passed, and the first request panicked. Fixed, and `Deps.Validate()` added so the whole class fails at boot |
+| A wrong password triggered refresh-and-retry | `adminFetch` retried every 401, including the sign-in call itself |
+| The closed mobile drawer was keyboard-reachable | At 375 px focus landed on "Projects" at x=-256. `aria-hidden` would not have fixed it — it hides from screen readers while leaving the element focusable. `visibility: hidden` removes it from the a11y tree *and* the tab order |
+| The root skip link pointed at nothing | `href="#main"` lives in the root layout, but only `(site)` provided the target — and the admin rendered a second skip link besides. One link now; every route group provides `id="main"` |
+| Reorder lost focus at position 1 | Moving to the top disables the up button, and a disabled button cannot hold focus, so focus fell to `<body>`. Direction-aware fallback, as pagination does at the first page |
 
 ---
 
-## Phase 7 — Hardening & docs ⬜
+## Phase 7 — Hardening & docs 🚧
 
-axe sweep, keyboard journeys, bundle budgets in CI, Lighthouse, visual baselines, full test pyramid, multi-arch image builds, complete documentation.
+- ✅ CI: lint/test/build jobs, `openapi-drift` gate, Dependabot for actions and dependencies
+- ✅ Bundle budget enforced in CI — `apps/web/scripts/bundle-budget.mjs`, gzip, with the shared First Load JS baseline as the primary gate
+- ✅ Documentation: `README`, `ARCHITECTURE`, `API`, `DEPLOYMENT`, `ROADMAP`
+- ⬜ axe-core sweep on every public route
+- ⬜ Full keyboard journeys through terminal, playground and admin forms
+- ⬜ Lighthouse — p75 mobile 4G: LCP < 2.0 s, INP < 150 ms, CLS < 0.05
+- ⬜ Playwright visual baselines and e2e journeys
+- ⬜ Multi-arch image builds (`linux/amd64,linux/arm64`)
+- ⬜ React #418 — still undiagnosed
+
+### The "dev server hangs on this machine" note was wrong — twice over
+
+Recorded in Phases 3 and 5 as a property of the dev server. It is not, and the first
+replacement theory was wrong too, so both are written down here rather than quietly
+replaced.
+
+**It is not a hang, and not a compile failure.** `next dev` compiles the route
+perfectly well. The request never returns because the `(site)` layout fetches
+`/api/v1/profile`, the API is not running, and the fetch retries until it aborts on
+timeout — so every public route stalls, because every public route renders that layout.
+`docker info` on the same machine reports no daemon. Bring the API up and the dev
+server behaves.
+
+**The CSS error really is noise, as `postcss.config.mjs` already said.** Turbopack's
+flood of `Can't resolve '../styles/theme.css'` resolves the import correctly through
+its own path afterwards. `globals.css` has never needed changing, and the temptation
+to "fix" it on the strength of a screenful of red is exactly the trap that comment
+was written to stop.
+
+**A separate, real fault on this machine:** launching Docker Desktop reliably exhausts
+the process table. `posix_spawn` starts returning `EAGAIN`, which kills the shell
+outright — every command, down to `true`, exits 1 with no output — and takes any
+running dev server with it. Reproduced twice. It is an environment problem, not a
+repository one, but it is what stops the API coming up, which is what leaves #418
+undiagnosed.
+
+So #418 waits on one thing only: a running API, so a dev-mode page can render and
+print the unminified message naming the mismatched node.
+
+Two candidates *are* eliminated. The theme toggle is not it — it renders both icons and
+both labels and lets CSS choose, so there is no state for server and client to disagree
+about. Nor is the apparent duplicate project card: `closest('div[hidden]')` places it in
+`div#S:2`, React's streaming buffer, **the same artefact that produced the wrong
+diagnosis in Phase 3**. Excluding it, server and client text-node counts both come to
+200 — so the visible text matches and the mismatch is structural or an attribute.
+
+---
+
+## Design system rewrite (2026) 🚧
+
+Redesign-Overhaul with the brand preserved, run against the `design-taste-frontend`
+skill. Dials: `DESIGN_VARIANCE 8`, `MOTION_INTENSITY 6`, `VISUAL_DENSITY 4` — the
+developer-portfolio preset plus the overhaul bump, with motion held one step below
+the bump because the audience is technical and the plan commits to INP < 150 ms.
+
+**The three-role brand triad is untouched.** `#006295` remains the fill, `#50a4de`
+the accent text, `#2585c0` the ring. Everything else was rebuilt.
+
+| | Before | After |
+|---|---|---|
+| Page / card | `#030609` / `#0f1318` | `#06080b` / `#14171b` — wider step, so a card reads as elevated without a border proving it |
+| Neutral chroma | 0.012 @ hue 248 | 0.007–0.011 @ hue 250 — greys recede so the only colour on the page is the accent |
+| Display face | Inter | **Geist** (`next/font`, self-hosted) |
+| Radii | 7 numeric steps | Semantic lock: `control` 10px / `surface` 14px / `well` 12px / `pill` full |
+| Shadows | `oklch(0 0 0 / …)` | Hue-250 tinted, plus a `--shadow-edge` inset highlight |
+| Section rhythm | ad hoc per component | `--section-gap{,-sm,-lg}` tokens |
+
+JetBrains Mono was deliberately **kept**: `neofetch` prints ASCII art beside a fixed
+column and a 76-character line already broke that alignment once in Phase 5. A mono
+swap re-opens that risk for a change nobody would consciously notice.
+
+**Two comments that were lying, now true:**
+
+- `theme.css` claimed its shadows were "tinted with the neutral hue instead of pure
+  black" while every value was literally `oklch(0 0 0 / …)`. The compiled CSS now
+  emits `#01020375`, not `#000000`.
+- The glass tokens claimed a `prefers-reduced-transparency` fallback that did not
+  exist anywhere. It does now — the background token collapses to a solid surface in
+  `base.css`, and the `backdrop-filter` is dropped in `utilities.css`. It has to be
+  split across both files: zeroing `--glass-blur` would leave `blur(0px)` still
+  forcing a compositor layer, and `utilities.css` is imported after `base.css`, so an
+  equal-specificity rule there would lose on source order.
+
+**Verified, not asserted:**
+
+| Check | Result |
+|---|---|
+| Palette designed against thresholds *before* writing CSS | 46 pairs computed with culori, all pass |
+| `tests/contrast.test.ts` | **21/21** against the rewritten theme |
+| Full Vitest suite | **286/286** |
+| `tsc --noEmit`, ESLint | clean |
+| Turbopack compile | `✓ Compiled successfully in 5.1s` |
+| Compiled token values | `--background:#06080b`, `--card:#14171b`, `--foreground:#f4f5f7` |
+| Lightning CSS rounds oklch→sRGB differently from culori | `--border-control` ships as `#696e74`, not the computed `#6a7078`; re-measured at **3.90 / 3.50 / 3.70:1** — still clears the 3:1 floor on all three surfaces |
+
+### Pass 2 — composition
+
+**Eyebrows: 9 removed.** The skill's mechanical rule is at most `ceil(sections / 3)`
+small-caps labels above section headings. The landing page had 6 on 9 sections
+against a budget of 3, and `/about` and `/opensource` each had 3 on 4 sections
+against a budget of 2 — all three consecutive, which also breaks the adjacency rule.
+
+They came from `SectionHeading`'s `eyebrow` prop: the primitive offered one, so every
+section got one, which is exactly the templated rhythm the rule exists to prevent.
+Every removed label was already restated by its own heading — "Selected work" above
+*Systems that shipped*, "Toolkit" above *What I build with*, "Trajectory" above *How
+I got here*. One survives per page, plus the hero's availability pill, which is real
+status rather than decoration.
+
+The one eyebrow carrying information its heading did not — `Pinned` / `Recent` on
+`/opensource` — was folded into the title (*Pinned repositories* / *Recent
+repositories*) rather than deleted. An eyebrow budget is a reason to stop decorating,
+not a reason to drop a fact.
+
+| Page | Sections | Eyebrows | Budget |
+|---|---|---|---|
+| home (incl. hero pill) | 9 | 1 | 3 |
+| about | 4 | 1 | 2 |
+| opensource | 4 | 1 | 2 |
+| projects · blog · playground · contact · terminal | 1 each | 1 each | 1 |
+
+**Hero.** It carried five text elements against a maximum of four, the fifth being a
+location line *below the CTAs* — the post-CTA micro-strip the skill bans outright.
+Removed; the location still renders in the site footer on every page and again on
+`/contact` and `/resume`. The headline also stepped down one rung (`lg:text-6xl` →
+`sm:text-5xl`) with the measure widened to `max-w-4xl`: the rebuilt scale is larger at
+the display end, so the old class would have grown a seven-word headline to ~104px and
+three lines, and the rule is two.
+
+**Em-dashes: 15 removed from visible copy** — page titles, metadata descriptions, OG
+alt text, the RSS feed title, résumé date ranges and body copy. Replaced with `·`,
+a colon, a semicolon or "to" depending on the job. Source comments were deliberately
+left alone: the rule is about what a reader sees on the page.
+
+**Section rhythm centralised.** `Section` previously used `py-16 sm:py-24` — one jump
+at 640px, so a 700px tablet and a 2560px display got identical vertical space. It now
+consumes the `--section-gap` clamps, verified in the shipped CSS as
+`clamp(5rem, 3.4rem + 8vw, 9rem)`.
+
+**Clean on the mechanical checks:** no `h-screen` (viewport stability), no marquees,
+no version labels, no section-numbering eyebrows, no decorative scroll cues.
+
+**Still to do**, because it needs a rendered page and the API is down: section-layout
+repetition and the zigzag cap (both require seeing the composition), bento cell
+counts, and Section 4.8's real-image rule — project cards still use generated gradient
+placeholders, which is outstanding item 2 in the plan and needs assets rather than
+code.
 
 ---
 

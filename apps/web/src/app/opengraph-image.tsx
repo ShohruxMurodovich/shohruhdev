@@ -21,7 +21,7 @@ import { ImageResponse } from "next/og";
  * output IS an image and has nothing to describe itself to.
  */
 
-export const alt = "Shohrux Abdullaev — Full-Stack Engineer";
+export const alt = "Shohrux Abdullaev · Full-Stack Engineer";
 
 /** 1200×630 is the ratio every major platform crops to. */
 export const size = { width: 1200, height: 630 };
@@ -30,22 +30,27 @@ export const contentType = "image/png";
 /**
  * Colours, mirroring styles/theme.css. Hardcoded because of constraint 1 above.
  *
- *   background  --background   #030609
- *   card        --card         #0f1318
- *   foreground  --foreground   #f1f4f6
- *   muted       --muted-fg     #9fa5ac
+ *   background  --background   #06080b
+ *   card        --card         #14171b
+ *   foreground  --foreground   #f4f5f7
+ *   muted       --muted-fg     #a8adb3
  *   brand       --brand        #006295  (fill only — white ink on top)
- *   brandFg     --brand-fg     #50a4de  (accent text, 7.45:1 on background)
- *   border      --border       #23282d
+ *   brandFg     --brand-fg     #50a4de  (accent text, 7.32:1 on background)
+ *   border      --border       #282c30
+ *
+ * These MUST be re-derived whenever theme.css moves. There is no import that
+ * would break if they drift — the image simply renders in the old palette while
+ * the site renders in the new one, and nobody notices until a social preview
+ * looks wrong next to the page it links to.
  */
 const colors = {
-  background: "#030609",
-  card: "#0f1318",
-  foreground: "#f1f4f6",
-  muted: "#9fa5ac",
+  background: "#06080b",
+  card: "#14171b",
+  foreground: "#f4f5f7",
+  muted: "#a8adb3",
   brand: "#006295",
   brandFg: "#50a4de",
-  border: "#23282d",
+  border: "#282c30",
 };
 
 export default function Image() {
@@ -63,7 +68,7 @@ export default function Image() {
         backgroundImage: `radial-gradient(1000px 600px at 12% 8%, ${colors.brand}33 0%, transparent 60%)`,
         padding: 72,
         // System font stack: no font file is loaded, so Satori falls back to what the
-        // build environment provides. Fetching Inter here would add a network
+        // build environment provides. Fetching Geist here would add a network
         // dependency to every OG render for a difference nobody will notice at
         // thumbnail size in a social feed.
         fontFamily: "sans-serif",

@@ -49,19 +49,52 @@
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
     backdrop-filter: blur(var(--glass-blur)) saturate(180%);
   }
+
+  /* Reduced transparency: no filter at all.
+   *
+   * base.css already swaps --glass-bg to a solid surface for this preference.
+   * The filter has to be removed here rather than by zeroing --glass-blur,
+   * because `blur(0px) saturate(180%)` is not free — it still promotes the
+   * header to its own compositor layer and re-rasterises it on scroll, to
+   * produce an effect that is invisible behind an opaque background.
+   *
+   * It also has to live in this file: utilities.css is imported after base.css,
+   * so an equal-specificity `.glass` rule there would be overridden by the
+   * @supports block above. */
+  @media (prefers-reduced-transparency: reduce) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
-/* ----------------------------------------------------------------- surfaces */
+/* ----------------------------------------------------------------- surfaces
+   Radii come from the SEMANTIC tokens, not the numeric scale. `--radius-surface`
+   says "this is a panel" in a way `--radius-xl` does not, which is what keeps the
+   Shape Consistency Lock reviewable: a card that reaches for a different radius
+   now has to say so out loud. */
 @utility card-surface {
   background-color: var(--card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-surface);
+}
+
+/* The hairline that makes a raised surface look lit.
+ *
+ * A 1px inset highlight along the top edge, which is what a real object does
+ * under a light source above it. Without it, an elevated card on a dark page
+ * reads as a flat lighter rectangle — the shadow alone says "floating" but
+ * nothing says "solid". Pairs with --shadow-md/lg rather than replacing them.
+ *
+ * Declared here because theme.css defines --shadow-edge and points at this
+ * utility by name; if this is ever deleted, delete that token with it. */
+@utility surface-raised {
+  box-shadow: var(--shadow-edge), var(--shadow-md);
 }
 
 @utility card-interactive {
   background-color: var(--card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-surface);
   transition-property: background-color, border-color, box-shadow, transform;
   transition-duration: var(--dur-base);
   transition-timing-function: var(--ease-out-quart);
@@ -108,7 +141,34 @@
   background-color: var(--brand-subtle);
   border: 1px solid var(--brand-border);
   color: var(--brand-fg);
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
+}
+
+/* ------------------------------------------------------------ page rhythm
+   Vertical space between sections, as a token rather than a per-component
+   decision.
+ *
+ * This is the redesign's main spatial lever. Section padding was previously set
+ * ad hoc wherever a section was written, so the gap between "Featured projects"
+ * and "Tech stack" did not match the gap above either of them — which is the
+ * thing that makes a page feel assembled rather than designed, even when every
+ * individual section is fine.
+ *
+ * Three steps only. More would reintroduce the per-component decision this
+ * exists to remove.
+ *   section-rhythm-sm   related blocks, still one idea
+ *   section-rhythm      the default between top-level sections
+ *   section-rhythm-lg   a deliberate breath, e.g. before the closing CTA */
+@utility section-rhythm-sm {
+  padding-block: var(--section-gap-sm);
+}
+
+@utility section-rhythm {
+  padding-block: var(--section-gap);
+}
+
+@utility section-rhythm-lg {
+  padding-block: var(--section-gap-lg);
 }
 
 /* --------------------------------------------------------------- animated bg

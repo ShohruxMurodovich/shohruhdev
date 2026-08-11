@@ -42,7 +42,7 @@ export default function SiteError({
             This page failed to load
           </h1>
           <p className="max-w-md text-pretty leading-relaxed text-muted-foreground">
-            The error has been logged. Trying again often works — the cause is usually a
+            The error has been logged. Trying again often works; the cause is usually a
             request that timed out rather than anything permanent.
           </p>
 

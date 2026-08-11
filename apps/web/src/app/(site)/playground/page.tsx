@@ -10,7 +10,7 @@ import { siteUrl } from "@/lib/env";
 export const metadata: Metadata = {
   title: "Playground",
   description:
-    "Thirteen developer utilities that run entirely in your browser — JSON, JWT, Base64, UUID, regex, cron, SQL, colour, hashes, timestamps and QR. Nothing you type is transmitted.",
+    "Thirteen developer utilities that run entirely in your browser: JSON, JWT, Base64, UUID, regex, cron, SQL, colour, hashes, timestamps and QR. Nothing you type is transmitted.",
   alternates: { canonical: "/playground" },
 };
 
@@ -124,7 +124,7 @@ function PrivacyNote() {
           Nothing you type here is transmitted.
         </span>{" "}
         Every tool is loaded with <code className="font-mono text-xs">ssr: false</code>{" "}
-        and runs only in your browser — there is no server-side code path that could see
+        and runs only in your browser: there is no server-side code path that could see
         the input. The JWT decoder never asks for a signing key, and a test in the
         repository fails the build if any tool gains a network call.
       </p>

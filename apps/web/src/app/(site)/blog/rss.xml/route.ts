@@ -22,7 +22,7 @@ export async function GET() {
   const posts = await getPosts({ page: 1, perPage: feedSize });
 
   const body = renderRssFeed({
-    title: "Shohrux Abdullaev — Writing",
+    title: "Shohrux Abdullaev · Writing",
     description:
       "Notes on building production systems: Postgres behaviour worth knowing, security boundaries that hold, and the failures that stay quiet.",
     siteUrl,

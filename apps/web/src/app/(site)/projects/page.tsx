@@ -12,7 +12,7 @@ import { siteUrl } from "@/lib/env";
 export const metadata: Metadata = {
   title: "Projects",
   description:
-    "FinTech, EdTech and enterprise systems — billing platforms, examination infrastructure at 10,000+ concurrent sessions, digital signatures for 15+ banks, and LLM tooling shipped to production.",
+    "FinTech, EdTech and enterprise systems: billing platforms, examination infrastructure at 10,000+ concurrent sessions, digital signatures for 15+ banks, and LLM tooling shipped to production.",
   alternates: { canonical: "/projects" },
 };
 
