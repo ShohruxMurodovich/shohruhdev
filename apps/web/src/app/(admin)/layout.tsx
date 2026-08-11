@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { AdminQueryProvider } from "@/features/admin/query-provider";
 import { SessionProvider } from "@/features/admin/session-provider";
 
 /**
@@ -32,5 +33,11 @@ export const metadata: Metadata = {
 };
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  return <SessionProvider>{children}</SessionProvider>;
+  return (
+    // Query inside session: every query carries the access token, so the client
+    // must not start fetching before there is one.
+    <SessionProvider>
+      <AdminQueryProvider>{children}</AdminQueryProvider>
+    </SessionProvider>
+  );
 }

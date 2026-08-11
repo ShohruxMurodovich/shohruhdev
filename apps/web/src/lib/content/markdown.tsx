@@ -2,8 +2,6 @@ import "server-only";
 
 import type { ReactElement } from "react";
 import type { Root as HastRoot } from "hast";
-import { Fragment, jsx, jsxs } from "react/jsx-runtime";
-import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import rehypeSanitize from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
@@ -13,7 +11,7 @@ import { unified } from "unified";
 import rehypeShikiFromHighlighter from "@shikijs/rehype/core";
 
 import { siteUrl } from "@/lib/env";
-import { proseComponents } from "@/components/mdx/components";
+import { hastToReact } from "@/lib/content/hast-to-react";
 import { rehypeCollectToc, type TocEntry } from "@/lib/content/toc";
 import {
   rehypeMarkExternalLinks,
@@ -69,10 +67,38 @@ export type RenderedContent = {
  * would ride through on the same permission.
  */
 export async function renderMarkdown(source: string): Promise<RenderedContent> {
+  const { tree, toc } = await markdownToHast(source);
+  if (!tree) return { content: <></>, toc };
+
+  return { content: hastToReact(tree), toc };
+}
+
+/**
+ * Render Markdown to a SANITISED hast tree, without converting it to React.
+ *
+ * ── WHY THIS SPLIT EXISTS ──
+ *
+ * The admin's preview needs the real renderer, and the obvious way to get it —
+ * a Server Action returning the React element — does not work. It fails with
+ * "Could not find the module .../code-block.tsx#CodeBlock in the React Client
+ * Manifest", because the element tree references Client Components that are
+ * registered for the routes that render them, not for the action's own bundle.
+ *
+ * So the split is: the server does the UNTRUSTED work — parse, sanitise,
+ * highlight — and returns a plain JSON tree. The client does the trusted work of
+ * mapping tag names to components, where those components already exist.
+ *
+ * Nothing about the security properties changes. No HTML string is produced at
+ * any point, the same allowlist runs in the same position, and the client
+ * receives data rather than markup.
+ */
+export async function markdownToHast(
+  source: string,
+): Promise<{ tree: HastRoot | null; toc: TocEntry[] }> {
   const toc: TocEntry[] = [];
 
   if (!source.trim()) {
-    return { content: <></>, toc };
+    return { tree: null, toc };
   }
 
   const highlighter = await getHighlighter();
@@ -108,19 +134,6 @@ export async function renderMarkdown(source: string): Promise<RenderedContent> {
   // tree back to an HTML string, which is precisely the artefact this pipeline
   // exists to never produce.
   const tree = (await processor.run(processor.parse(source))) as HastRoot;
-
-  return {
-    content: toJsxRuntime(tree, {
-      Fragment,
-      jsx,
-      jsxs,
-      components: proseComponents,
-      // Element props arrive as React props (className, htmlFor) rather than as
-      // HTML attribute names, which is what lets the component map above be
-      // ordinary React components.
-      elementAttributeNameCase: "react",
-      stylePropertyNameCase: "dom",
-    }),
-    toc,
-  };
+  return { tree, toc };
 }
+
